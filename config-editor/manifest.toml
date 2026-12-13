@@ -46,8 +46,8 @@ all = [
 "edulogia/librarian" = [
   # Shares school Vertex credentials
   "patch-env-google_vertex_credentials-school.md",
-  "patch-env-librarian-brain_mainfolder.md"
-  "patch-soul-replyinitalian.md",
+  "patch-env-librarian-brain_mainfolder.md",
+  "patch-soul-replyinitalian.md"
 ]
 
 "gasbuddy" = [
