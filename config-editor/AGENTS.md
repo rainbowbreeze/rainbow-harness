@@ -6,7 +6,7 @@ It is designed to be checked out independently via Git sparse checkout (see `REA
 
 ## Structure
 
-- **`config_editor.py`** — Single stdlib-only Python CLI and library (Python 3.11+ `tomllib`, imported lazily for manifest mode) that applies YAML-frontmatter patches directly to a target directory (individually or from `manifest.toml`, without descending into subdirectories or auto-applying by filename), validates manifests (`--validate`), lints Markdown patch files (`--lint`), and executes optional `docker exec` maintenance commands.
+- **`config_editor.py`** — Single stdlib-only Python CLI and library (Python 3.11+ `tomllib`, imported lazily for manifest mode) that applies YAML-frontmatter patches directly to a target directory (individually or from `manifest.toml`, without descending into subdirectories or auto-applying by filename), validates manifests and lints Markdown patch files (`--validate`), and executes optional `docker exec` maintenance commands.
 - **`manifest.toml`** — Flat declarative manifest defining the `base_dir` containing the `hermes-*` folders (defaults to `".."`, relative to `manifest.toml` or absolute, supporting `~`), Docker maintenance settings (`[docker]`), shared patches applied to every target (`[defaults].all`), and explicit per-target patch lists (`[targets]`) using full `patch-*.md` filenames. Target keys map `<instance>` to `<base_dir>/hermes-<instance>` and `<instance>/<profile>` to `<base_dir>/hermes-<instance>/profiles/<profile>`.
 - **`README.md`** — Git sparse-checkout instructions for pulling only this folder.
 - **`patch-*.md`** — Declarative YAML-frontmatter patch files grouped by target file:
@@ -39,9 +39,10 @@ filename: <target-filename>
 # Apply a single patch directly to a target directory (supports --dry-run)
 python3 config_editor.py [--dry-run] <patch-file> <target-dir>
 
-# Lint Markdown (.md) patch files without applying changes
-python3 config_editor.py --lint                          # All patch-*.md in this folder
-python3 config_editor.py --lint patch-soul-samantha.md   # Specific file(s) or directory
+# Validate manifest.toml and lint all patch-*.md files (or lint specific path(s))
+python3 config_editor.py --validate
+python3 config_editor.py --validate --only samantha
+python3 config_editor.py --validate patch-soul-samantha.md
 
 # Show help (default when run with no arguments; executes nothing)
 python3 config_editor.py
@@ -54,17 +55,16 @@ python3 config_editor.py --update-skills
 python3 config_editor.py --set-web-backends
 python3 config_editor.py --all
 
-# Target specific instance(s) or profile(s), preview, or validate
+# Target specific instance(s) or profile(s) or preview
 python3 config_editor.py --apply-patches --only samantha --dry-run
 python3 config_editor.py --only school/prof-socrates --update-skills
-python3 config_editor.py --validate
 ```
 
 ## Guidelines for Agents
 
-- Follow the `patch-<type>-<name>.md` naming convention with YAML frontmatter when adding new patches and use a unique `edit_id` (unless intentionally sharing one for swappable blocks, such as `patch-google_vertex_credentials`). Empty-body placeholder patches with valid frontmatter are allowed by `--lint`, `--validate`, and apply mode; applying one writes an empty `BEGIN`/`END` marker block.
+- Follow the `patch-<type>-<name>.md` naming convention with YAML frontmatter when adding new patches and use a unique `edit_id` (unless intentionally sharing one for swappable blocks, such as `patch-google_vertex_credentials`). Empty-body placeholder patches with valid frontmatter are allowed by `--validate` and apply mode; applying one writes an empty `BEGIN`/`END` marker block.
 - For `patch-soul-*.md` files, write instructions in English and second person (`You are...` / imperative), start injected headings at `##`, include at least the four-section template (`## Identity`, `## Voice & Tone`, `## Core Principles`, `## Boundaries`) for personas (additional `##` sections are allowed), and use a single `## <Trait Name>` section with concise bullets for shared traits.
-- Keep `manifest.toml` synchronized when adding, renaming, or removing patches, instances, or profiles (list full `patch-*.md` filenames explicitly on each target, since patches only apply to the exact target directory and are never auto-applied by name), and verify with `python3 config_editor.py --validate` and `python3 config_editor.py --lint`.
+- Keep `manifest.toml` synchronized when adding, renaming, or removing patches, instances, or profiles (list full `patch-*.md` filenames explicitly on each target, since patches only apply to the exact target directory and are never auto-applied by name), and verify with `python3 config_editor.py --validate`.
 - Every patch listed in `manifest.toml` must exist on disk; missing patch files are reported as errors by both `--validate` and apply mode.
 - Keep `config_editor.py` fully type-annotated so strict static type checkers (such as Pyright/Pylance) pass cleanly.
 - Never commit secrets or tokens directly into tracked patch files.

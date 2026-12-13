@@ -1156,8 +1156,9 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description=(
             "Apply Hermes Agent configuration patches (from manifest.toml or a single\n"
-            "patch file), run Docker maintenance commands, or lint Markdown patch files.\n"
-            "Running with no arguments displays this help and executes nothing.\n"
+            "patch file), run Docker maintenance commands, or validate manifests and\n"
+            "Markdown patch files. Running with no arguments displays this help and\n"
+            "executes nothing.\n"
             "\n"
             "Examples:\n"
             "  Manifest mode (requires an explicit action flag):\n"
@@ -1167,7 +1168,6 @@ def build_parser() -> argparse.ArgumentParser:
             "    python3 %(prog)s --apply-patches --only samantha,gasbuddy     # Multiple instances\n"
             "    python3 %(prog)s --apply-patches --only school/prof-socrates  # Single profile only\n"
             "    python3 %(prog)s --apply-patches --manifest custom.toml       # Use a custom manifest file\n"
-            "    python3 %(prog)s --validate                                   # Validate manifest and patches\n"
             "\n"
             "  Docker maintenance (runs 'docker exec' on running containers):\n"
             "    python3 %(prog)s --update-skills                              # Update skills for all targets\n"
@@ -1176,26 +1176,28 @@ def build_parser() -> argparse.ArgumentParser:
             "    python3 %(prog)s --all                                        # Patches, skills, and backends\n"
             "    python3 %(prog)s --all --only samantha --dry-run              # Preview all for one instance\n"
             "\n"
+            "  Validation mode (manifest checks and Markdown patch linting):\n"
+            "    python3 %(prog)s --validate                                   # Validate manifest and all patches\n"
+            "    python3 %(prog)s --validate --only samantha                   # Validate one instance's patches\n"
+            "    python3 %(prog)s --validate patch-soul-samantha.md            # Lint a single patch file\n"
+            "    python3 %(prog)s --validate patch-soul-*.md                   # Lint multiple patch files\n"
+            "\n"
             "  Single-patch mode:\n"
             "    python3 %(prog)s patch-env-searxng.md ../hermes-school\n"
-            "    python3 %(prog)s --dry-run patch-soul-samantha.md ../hermes-samantha\n"
-            "\n"
-            "  Lint mode:\n"
-            "    python3 %(prog)s --lint                                       # All patch-*.md in script dir\n"
-            "    python3 %(prog)s --lint patch-soul-samantha.md                # Single patch file\n"
-            "    python3 %(prog)s --lint patch-soul-*.md                       # Multiple patch files"
+            "    python3 %(prog)s --dry-run patch-soul-samantha.md ../hermes-samantha"
         ),
         usage=(
             "%(prog)s [--manifest PATH] [--apply-patches] [--update-skills]\n"
             "                        [--set-web-backends] [--all] [--only TARGET]\n"
-            "                        [--dry-run] [--validate]\n"
-            "       %(prog)s [--dry-run] <patch-file> <target-dir>\n"
-            "       %(prog)s --lint [path ...]"
+            "                        [--dry-run]\n"
+            "       %(prog)s --validate [--manifest PATH] [--only TARGET]\n"
+            "       %(prog)s --validate <path> [path ...]\n"
+            "       %(prog)s [--dry-run] <patch-file> <target-dir>"
         ),
         epilog=(
             "Manifest mode requires an explicit action flag (--apply-patches,\n"
             "--update-skills, --set-web-backends, --all, or --validate). Conflicting\n"
-            "mode flags (for example --lint with --validate, or single-patch arguments\n"
+            "mode flags (for example --validate with --all, or single-patch arguments\n"
             "with --only) exit with an error."
         ),
     )
@@ -1204,8 +1206,8 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="*",
         help=(
             "In single-patch mode: <patch-file> <target-dir>. "
-            "In --lint mode: optional .md patch file(s) or directory/directories "
-            "(defaults to all patch-*.md files in the script directory)."
+            "In --validate mode: optional .md patch file(s) or directory/directories "
+            "to lint directly (omit to validate the manifest and all patch-*.md files)."
         ),
     )
 
@@ -1245,17 +1247,15 @@ def build_parser() -> argparse.ArgumentParser:
             "--only samantha or --only school/prof-socrates (repeatable or comma-separated)."
         ),
     )
-    manifest_group.add_argument(
+
+    validation_group = parser.add_argument_group("validation options")
+    validation_group.add_argument(
         "--validate",
         action="store_true",
-        help="Validate manifest.toml and referenced patch files without making changes.",
-    )
-
-    lint_group = parser.add_argument_group("lint options")
-    lint_group.add_argument(
-        "--lint",
-        action="store_true",
-        help="Validate the format of Markdown (.md) patch file(s) without applying changes.",
+        help=(
+            "Validate manifest.toml and lint patch-*.md files without making changes. "
+            "When given file or directory paths, lint only those .md patch files."
+        ),
     )
 
     shared_group = parser.add_argument_group("shared options")
@@ -1275,7 +1275,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     args = parser.parse_args(raw_argv)
     paths = cast(list[str], args.paths)
-    lint_mode = cast(bool, args.lint)
     manifest_arg = cast(str | None, args.manifest)
     only_arg = cast(list[str] | None, args.only)
     validate_flag = cast(bool, args.validate)
@@ -1285,20 +1284,24 @@ def main(argv: list[str] | None = None) -> int:
     backends_flag = cast(bool, args.set_web_backends)
     dry_run_flag = cast(bool, args.dry_run)
 
+    do_patches = all_flag or apply_flag
+    do_skills = all_flag or skills_flag
+    do_backends = all_flag or backends_flag
+    has_action_flag = do_patches or do_skills or do_backends
     has_manifest_flag = any((
         manifest_arg is not None,
         only_arg is not None,
         validate_flag,
-        all_flag,
-        apply_flag,
-        skills_flag,
-        backends_flag,
+        has_action_flag,
     ))
 
-    if lint_mode:
-        if has_manifest_flag or dry_run_flag:
-            parser.error("--lint cannot be combined with manifest or --dry-run options.")
-        return run_lint(paths)
+    if validate_flag:
+        if has_action_flag or dry_run_flag:
+            parser.error("--validate cannot be combined with action or --dry-run options.")
+        if paths:
+            if manifest_arg is not None or only_arg is not None:
+                parser.error("--validate with path arguments cannot be combined with --manifest or --only.")
+            return run_lint(paths)
 
     if paths:
         if has_manifest_flag:
@@ -1307,14 +1310,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("single-patch mode requires exactly 2 arguments: <patch-file> <target-dir>")
         return run_single_patch(paths[0], paths[1], dry_run=dry_run_flag)
 
-    do_patches = all_flag or apply_flag
-    do_skills = all_flag or skills_flag
-    do_backends = all_flag or backends_flag
-
-    if validate_flag and (do_patches or do_skills or do_backends or dry_run_flag):
-        parser.error("--validate cannot be combined with action or --dry-run options.")
-
-    if not (validate_flag or do_patches or do_skills or do_backends):
+    if not (validate_flag or has_action_flag):
         parser.error(
             "no action specified; pass --apply-patches, --update-skills, "
             "--set-web-backends, --all, or --validate."
@@ -1334,7 +1330,25 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if validate_flag:
-        return validate_manifest(manifest, targets)
+        print("=== Validating manifest ===")
+        manifest_rc = validate_manifest(manifest, targets)
+        print()
+        print("=== Linting patch files ===")
+        if only_arg is not None:
+            lint_paths = sorted({
+                str(manifest.manifest_dir / p)
+                for t in targets
+                for p in t.patches
+                if (manifest.manifest_dir / p).is_file()
+            })
+            if lint_paths:
+                lint_rc = run_lint(lint_paths)
+            else:
+                print("No referenced patch files to lint.")
+                lint_rc = 0
+        else:
+            lint_rc = run_lint([str(manifest.manifest_dir)])
+        return manifest_rc | lint_rc
 
     exit_code = 0
     if do_patches:
