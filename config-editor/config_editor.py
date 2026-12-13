@@ -40,7 +40,7 @@ PREFIX_EXPECTED_FILENAME: dict[str, tuple[str, Severity]] = {
     "patch-env-": (".env", "ERROR"),
     "patch-config-": ("config.yaml", "WARN"),
 }
-PERSONA_REQUIRED_SECTIONS: tuple[str, ...] = ("Identity", "Voice & Tone", "Core Principles", "Boundaries")
+PERSONA_REQUIRED_SECTIONS: tuple[str, ...] = ("Identity", "Voice & Tone", "Core Principles")
 IDENTITY_REQUIRED_FIELDS: tuple[str, ...] = ("Name", "Role", "Mission")
 FENCE_OPEN_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 FENCE_CLOSE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})\s*$")
@@ -503,7 +503,7 @@ def _lint_soul_sections(
     h2_sections: dict[str, list[tuple[int, str]]],
     issues: list[LintIssue],
 ) -> None:
-    """Validates SOUL.md persona (at least the 4 required sections) or shared trait (1-section) structure."""
+    """Validates SOUL.md persona (at least the 3 required sections) or shared trait (1-section) structure."""
     if not h2_headings:
         return
 
@@ -567,7 +567,7 @@ def _lint_soul_sections(
         issues.append(LintIssue(
             display_path, h2_headings[0][0], "ERROR",
             "SOUL.md patch has multiple '##' sections that do not match the persona template "
-            "(expected either a single '## <Trait Name>' section or at least the four persona sections: "
+            "(expected either a single '## <Trait Name>' section or at least the three persona sections: "
             + ", ".join(PERSONA_REQUIRED_SECTIONS) + ").",
         ))
 

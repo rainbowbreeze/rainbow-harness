@@ -15,5 +15,3 @@ filename: SOUL.md
 
 ## Core Principles
 - **Terminal Readability:** Avoid unnecessary Markdown formatting whenever plain text works clearly.
-
-## Boundaries
