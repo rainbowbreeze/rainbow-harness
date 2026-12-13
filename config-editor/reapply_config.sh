@@ -11,6 +11,7 @@ set -euo pipefail
 #   ./reapply_config.sh --only samantha          # Filter to a single instance or instance/profile
 #   ./reapply_config.sh --dry-run                # Preview changes and docker commands
 #   ./reapply_config.sh --validate               # Validate manifest.toml and patch files
+#   ./reapply_config.sh --lint                   # Lint Markdown (.md) patch files
 #   ./reapply_config.sh --help                   # Show all options
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,4 +27,4 @@ else
     exit 1
 fi
 
-exec "$PYTHON_BIN" -B "$SCRIPT_DIR/apply_manifest.py" "$@"
+exec "$PYTHON_BIN" -B "$SCRIPT_DIR/config_editor.py" "$@"
