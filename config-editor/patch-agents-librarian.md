@@ -1,5 +1,5 @@
 ---
-edit_id: patch-agents-librarian
+edit_id: patch-agents-samantha_librarian
 filename: AGENTS.md
 ---
 

@@ -9,7 +9,7 @@
 # Only patches explicitly listed below are applied (no auto-apply by filename).
 
 # Base directory containing the hermes-<instance> folders (relative to this file, or absolute; supports ~).
-base_dir = ".."
+base_dir = "/mnt/vm-shared/volumes/hermes"
 
 [docker]
 command = ["docker", "exec", "--user", "1000:1000"]
@@ -30,6 +30,8 @@ all = [
 # Per-target patches (applied in addition to [defaults].all).
 [targets]
 "edulogia" = [
+  "patch-soul-edulogia.md",
+  "patch-agents-edulogia.md",
   "patch-agents-brain_mainfolder.md",
   "patch-env-brain_mainfolder.md",
   "patch-env-discord.md",
@@ -48,6 +50,8 @@ all = [
 ]
 
 "gasbuddy" = [
+  "patch-soul-gasbuddy.md",
+  "patch-agents-gasbuddy.md",
   "patch-agents-brain_mainfolder.md",
   "patch-env-brain_mainfolder.md",
   "patch-env-discord.md",
@@ -57,6 +61,8 @@ all = [
 ]
 
 "newsreporter" = [
+  "patch-soul-newsreporter.md",
+  "patch-agents-newsreporter.md",
   "patch-agents-brain_mainfolder.md",
   "patch-env-brain_mainfolder.md",
   "patch-env-discord.md",
@@ -66,6 +72,8 @@ all = [
 ]
 
 "samantha" = [
+  "patch-soul-samantha.md",
+  "patch-agents-samantha.md",
   "patch-agents-brain_mainfolder.md",
   "patch-env-brain_mainfolder.md",
   "patch-env-discord.md",
@@ -75,6 +83,8 @@ all = [
 ]
 
 "samantha/chronicler" = [
+  "patch-soul-chronicler.md",
+  "patch-agents-chronicler.md",
   "patch-agents-brain_mainfolder.md",
   "patch-env-brain_mainfolder.md",
   "patch-env-discord.md",
@@ -85,6 +95,8 @@ all = [
 ]
 
 "samantha/librarian" = [
+  "patch-soul-librarian.md", 
+  "patch-agents-librarian.md",
   "patch-agents-brain_mainfolder.md",
   "patch-env-brain_mainfolder.md",
   "patch-env-discord.md",
@@ -96,6 +108,8 @@ all = [
 ]
 
 "school" = [
+  "patch-soul-school.md",
+  "patch-agents-school.md",
   "patch-agents-brain_mainfolder.md",
   "patch-env-brain_mainfolder.md",
   "patch-env-google_vertex_credentials-school.md",
@@ -103,6 +117,8 @@ all = [
 ]
 
 "school/prof-socrates" = [
+  "patch-soul-prof-socrates.md",
+  "patch-agents-prof-socrates.md",
   "patch-agents-brain_mainfolder.md",
   "patch-env-brain_mainfolder.md",
   "patch-env-discord.md",
@@ -114,6 +130,8 @@ all = [
 ]
 
 "yellowfamily" = [
+  "patch-soul-yellowfamily.md",
+  "patch-agents-yellowfamily.md",
   "patch-agents-brain_mainfolder.md",
   "patch-env-brain_mainfolder.md",
   "patch-env-discord.md",
