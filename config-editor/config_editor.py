@@ -213,7 +213,7 @@ def _display_path(filepath):
 
 
 def _lint_soul_sections(display_path, h2_headings, h2_sections, issues):
-    """Validates SOUL.md persona (4-section) or shared trait (1-section) structure."""
+    """Validates SOUL.md persona (at least the 4 required sections) or shared trait (1-section) structure."""
     if not h2_headings:
         return
 
@@ -240,11 +240,6 @@ def _lint_soul_sections(display_path, h2_headings, h2_sections, issues):
                 if expected == "Identity" and identity_line is None:
                     identity_line = line_no
                     identity_key = title
-            else:
-                issues.append(LintIssue(
-                    display_path, line_no, "WARN",
-                    f"Extra '## {title}' section outside the standard four-section persona template.",
-                ))
 
         for req in PERSONA_REQUIRED_SECTIONS:
             if req not in canonical_seen:
@@ -282,7 +277,7 @@ def _lint_soul_sections(display_path, h2_headings, h2_sections, issues):
         issues.append(LintIssue(
             display_path, h2_headings[0][0], "ERROR",
             "SOUL.md patch has multiple '##' sections that do not match the persona template "
-            "(expected either a single '## <Trait Name>' section or the four persona sections: "
+            "(expected either a single '## <Trait Name>' section or at least the four persona sections: "
             + ", ".join(PERSONA_REQUIRED_SECTIONS) + ").",
         ))
 
