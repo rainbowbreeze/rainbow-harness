@@ -32,16 +32,9 @@ else:
 import config_editor
 
 
-ALLOWED_PATCH_KEYS: set[str] = {"file", "recursive", "optional"}
-ALLOWED_INSTANCE_KEYS: set[str] = {"dir", "container", "cli", "docker", "groups", "patches", "profiles"}
-ALLOWED_PROFILE_KEYS: set[str] = {"dir", "cli", "docker", "groups", "patches"}
-
-
-@dataclass(frozen=True)
-class PatchSpec:
-    file: str
-    recursive: bool = False
-    optional: bool = False
+ALLOWED_TOP_KEYS: set[str] = {"base_dir", "docker", "defaults", "targets"}
+ALLOWED_DOCKER_KEYS: set[str] = {"command", "default_cli", "web_backends"}
+ALLOWED_DEFAULTS_KEYS: set[str] = {"all"}
 
 
 @dataclass(frozen=True)
@@ -60,16 +53,21 @@ class Target:
     directory: Path
     container: str
     cli: str
-    docker_enabled: bool
-    patches: list[PatchSpec]
+    patches: list[str]
 
 
 @dataclass(frozen=True)
 class Manifest:
     manifest_dir: Path
+    base_dir: Path
     docker: DockerConfig
-    groups: dict[str, list[PatchSpec]]
     targets: list[Target]
+
+
+def _check_unknown_keys(table: dict[str, object], allowed: set[str], context: str) -> None:
+    unknown = set(table.keys()) - allowed
+    if unknown:
+        raise ValueError(f"{context}: unknown key(s): {', '.join(sorted(unknown))}")
 
 
 def _as_table(value: object, context: str) -> dict[str, object]:
@@ -84,57 +82,42 @@ def _as_optional_table(value: object, context: str) -> dict[str, object]:
     return _as_table(value, context)
 
 
-def _as_list(value: object, context: str) -> list[object]:
+def _as_str_list(value: object, context: str) -> list[str]:
     if not isinstance(value, list):
-        raise ValueError(f"{context} must be a list.")
-    return cast(list[object], value)
+        raise ValueError(f"{context} must be a list of strings.")
+    result: list[str] = []
+    for item in cast(list[object], value):
+        if not isinstance(item, str) or not item.strip():
+            raise ValueError(f"{context} must contain only non-empty strings.")
+        result.append(item.strip())
+    return result
 
 
-def _as_optional_list(value: object, context: str) -> list[object]:
+def _as_optional_str_list(value: object, context: str) -> list[str]:
     if value is None:
         return []
-    return _as_list(value, context)
+    return _as_str_list(value, context)
 
 
-def _parse_patch_entry(entry: object, context: str) -> PatchSpec:
-    if isinstance(entry, str):
-        if not entry.strip():
-            raise ValueError(f"{context}: patch filename must be non-empty.")
-        return PatchSpec(file=entry.strip())
+def _parse_target_key(key: str) -> tuple[str, str | None]:
+    parts = key.split("/")
+    if len(parts) == 1:
+        instance, profile = parts[0], None
+    elif len(parts) == 2:
+        instance, profile = parts[0], parts[1]
+    else:
+        raise ValueError(
+            f"[targets]: invalid target '{key}'; expected '<instance>' or '<instance>/<profile>'."
+        )
 
-    if isinstance(entry, dict):
-        entry_map = cast(dict[str, object], entry)
-        unknown = set(entry_map.keys()) - ALLOWED_PATCH_KEYS
-        if unknown:
-            raise ValueError(f"{context}: unknown patch key(s): {', '.join(sorted(unknown))}")
-        filename = entry_map.get("file")
-        if not isinstance(filename, str) or not filename.strip():
-            raise ValueError(f"{context}: patch entry requires a non-empty string 'file'.")
-        recursive = entry_map.get("recursive", False)
-        optional = entry_map.get("optional", False)
-        if not isinstance(recursive, bool):
-            raise ValueError(f"{context} ({filename}): 'recursive' must be a boolean.")
-        if not isinstance(optional, bool):
-            raise ValueError(f"{context} ({filename}): 'optional' must be a boolean.")
-        return PatchSpec(file=filename.strip(), recursive=recursive, optional=optional)
+    checked_parts = [instance] if profile is None else [instance, profile]
+    for part in checked_parts:
+        if not part or part in (".", "..") or "\\" in part or any(ch.isspace() for ch in part):
+            raise ValueError(
+                f"[targets]: invalid target '{key}'; expected '<instance>' or '<instance>/<profile>'."
+            )
 
-    raise ValueError(f"{context}: patch entry must be a string or table, got {type(entry).__name__}.")
-
-
-def _expand_patches(
-    group_names: list[object],
-    raw_patches: list[object],
-    groups: dict[str, list[PatchSpec]],
-    context: str,
-) -> list[PatchSpec]:
-    resolved: list[PatchSpec] = []
-    for group_name in group_names:
-        if not isinstance(group_name, str) or group_name not in groups:
-            raise ValueError(f"{context}: unknown patch group '{group_name}'.")
-        resolved.extend(groups[group_name])
-    for entry in raw_patches:
-        resolved.append(_parse_patch_entry(entry, context))
-    return resolved
+    return instance, profile
 
 
 def load_manifest(manifest_path: Path) -> Manifest:
@@ -147,20 +130,24 @@ def load_manifest(manifest_path: Path) -> Manifest:
     except Exception as e:
         raise ValueError(f"Failed to read manifest '{manifest_path}': {e}") from e
 
+    _check_unknown_keys(data, ALLOWED_TOP_KEYS, "manifest")
+
+    raw_base_dir = data.get("base_dir", "..")
+    if not isinstance(raw_base_dir, str) or not raw_base_dir.strip():
+        raise ValueError("base_dir must be a non-empty string.")
+    raw_base_path = Path(raw_base_dir.strip())
+    base_dir = (manifest_dir / raw_base_path.expanduser()).resolve()
+
     # Parse [docker]
     raw_docker = _as_optional_table(data.get("docker"), "[docker]")
+    _check_unknown_keys(raw_docker, ALLOWED_DOCKER_KEYS, "[docker]")
     raw_docker_cmd = raw_docker.get("command")
-    docker_cmd: list[str]
     if raw_docker_cmd is None:
         docker_cmd = ["docker", "exec", "--user", "1000:1000"]
     else:
-        if not isinstance(raw_docker_cmd, list):
-            raise ValueError("[docker].command must be a list of strings.")
-        docker_cmd = []
-        for part in cast(list[object], raw_docker_cmd):
-            if not isinstance(part, str):
-                raise ValueError("[docker].command must be a list of strings.")
-            docker_cmd.append(part)
+        docker_cmd = _as_str_list(raw_docker_cmd, "[docker].command")
+        if not docker_cmd:
+            raise ValueError("[docker].command must be a non-empty list of strings.")
     default_cli = raw_docker.get("default_cli", "hermes")
     if not isinstance(default_cli, str) or not default_cli:
         raise ValueError("[docker].default_cli must be a non-empty string.")
@@ -172,97 +159,46 @@ def load_manifest(manifest_path: Path) -> Manifest:
         web_backends=web_backends,
     )
 
-    # Parse [groups]
-    raw_groups = _as_optional_table(data.get("groups"), "[groups]")
-    groups: dict[str, list[PatchSpec]] = {}
-    for group_name, entries in raw_groups.items():
-        entry_list = _as_list(entries, f"[groups.{group_name}]")
-        groups[group_name] = [
-            _parse_patch_entry(entry, f"[groups.{group_name}]") for entry in entry_list
-        ]
+    # Parse [defaults]
+    raw_defaults = _as_optional_table(data.get("defaults"), "[defaults]")
+    _check_unknown_keys(raw_defaults, ALLOWED_DEFAULTS_KEYS, "[defaults]")
+    default_patches = _as_optional_str_list(raw_defaults.get("all"), "[defaults].all")
 
-    # Parse [instances]
-    raw_instances = _as_optional_table(data.get("instances"), "[instances]")
-    if not raw_instances:
-        raise ValueError("[instances] must be a non-empty table.")
+    # Parse [targets]
+    raw_targets = _as_optional_table(data.get("targets"), "[targets]")
+    if not raw_targets:
+        raise ValueError("[targets] must be a non-empty table.")
 
     targets: list[Target] = []
-    for inst_name, raw_inst_cfg in raw_instances.items():
-        ctx = f"[instances.{inst_name}]"
-        inst_cfg = _as_table(raw_inst_cfg, ctx)
-        unknown = set(inst_cfg.keys()) - ALLOWED_INSTANCE_KEYS
-        if unknown:
-            raise ValueError(f"{ctx}: unknown key(s): {', '.join(sorted(unknown))}")
+    for target_key, raw_patches in raw_targets.items():
+        instance, profile = _parse_target_key(target_key)
+        target_patches = _as_str_list(raw_patches, f'[targets."{target_key}"]')
+        container = f"hermes-{instance}"
+        if profile is None:
+            rel_target = Path(f"hermes-{instance}")
+            cli = docker_cfg.default_cli
+        else:
+            rel_target = Path(f"hermes-{instance}") / "profiles" / profile
+            cli = profile
 
-        raw_dir = inst_cfg.get("dir", f"../hermes-{inst_name}")
-        container = inst_cfg.get("container", f"hermes-{inst_name}")
-        cli = inst_cfg.get("cli", docker_cfg.default_cli)
-        docker_enabled = inst_cfg.get("docker", True)
-        inst_groups = _as_optional_list(inst_cfg.get("groups"), f"{ctx}.groups")
-        inst_patches = _as_optional_list(inst_cfg.get("patches"), f"{ctx}.patches")
-
-        if not isinstance(raw_dir, str) or not raw_dir:
-            raise ValueError(f"{ctx}.dir must be a non-empty string.")
-        if not isinstance(container, str) or not container:
-            raise ValueError(f"{ctx}.container must be a non-empty string.")
-        if not isinstance(cli, str) or not cli:
-            raise ValueError(f"{ctx}.cli must be a non-empty string.")
-        if not isinstance(docker_enabled, bool):
-            raise ValueError(f"{ctx}.docker must be a boolean.")
-
+        raw_dir = (raw_base_path / rel_target).as_posix()
         targets.append(
             Target(
-                name=inst_name,
-                instance=inst_name,
-                profile=None,
+                name=target_key,
+                instance=instance,
+                profile=profile,
                 raw_dir=raw_dir,
-                directory=(manifest_dir / raw_dir).resolve(),
+                directory=(base_dir / rel_target).resolve(),
                 container=container,
                 cli=cli,
-                docker_enabled=docker_enabled,
-                patches=_expand_patches(inst_groups, inst_patches, groups, ctx),
+                patches=[*default_patches, *target_patches],
             )
         )
 
-        raw_profiles = _as_optional_table(inst_cfg.get("profiles"), f"{ctx}.profiles")
-        for prof_name, raw_prof_cfg in raw_profiles.items():
-            pctx = f"[instances.{inst_name}.profiles.{prof_name}]"
-            prof_cfg = _as_table(raw_prof_cfg, pctx)
-            unknown_p = set(prof_cfg.keys()) - ALLOWED_PROFILE_KEYS
-            if unknown_p:
-                raise ValueError(f"{pctx}: unknown key(s): {', '.join(sorted(unknown_p))}")
-
-            p_raw_dir = prof_cfg.get("dir", f"{raw_dir}/profiles/{prof_name}")
-            p_cli = prof_cfg.get("cli", prof_name)
-            p_docker = prof_cfg.get("docker", docker_enabled)
-            p_groups = _as_optional_list(prof_cfg.get("groups"), f"{pctx}.groups")
-            p_patches = _as_optional_list(prof_cfg.get("patches"), f"{pctx}.patches")
-
-            if not isinstance(p_raw_dir, str) or not p_raw_dir:
-                raise ValueError(f"{pctx}.dir must be a non-empty string.")
-            if not isinstance(p_cli, str) or not p_cli:
-                raise ValueError(f"{pctx}.cli must be a non-empty string.")
-            if not isinstance(p_docker, bool):
-                raise ValueError(f"{pctx}.docker must be a boolean.")
-
-            targets.append(
-                Target(
-                    name=f"{inst_name}/{prof_name}",
-                    instance=inst_name,
-                    profile=prof_name,
-                    raw_dir=p_raw_dir,
-                    directory=(manifest_dir / p_raw_dir).resolve(),
-                    container=container,
-                    cli=p_cli,
-                    docker_enabled=p_docker,
-                    patches=_expand_patches(p_groups, p_patches, groups, pctx),
-                )
-            )
-
     return Manifest(
         manifest_dir=manifest_dir,
+        base_dir=base_dir,
         docker=docker_cfg,
-        groups=groups,
         targets=targets,
     )
 
@@ -310,47 +246,41 @@ def validate_manifest(manifest: Manifest, targets: list[Target]) -> int:
     errors = 0
     parsed_cache: dict[str, tuple[str, str, str]] = {}
     referenced_files: set[str] = set()
-    missing_optional: set[str] = set()
 
     for target in targets:
         seen_blocks: dict[tuple[str, str], str] = {}
-        for spec in target.patches:
-            referenced_files.add(spec.file)
-            patch_path = manifest.manifest_dir / spec.file
+        for patch_file in target.patches:
+            referenced_files.add(patch_file)
+            patch_path = manifest.manifest_dir / patch_file
             if not patch_path.is_file():
-                if spec.optional:
-                    missing_optional.add(spec.file)
-                else:
-                    print(f"[ERROR] {target.name}: missing required patch '{spec.file}'", file=sys.stderr)
-                    errors += 1
+                print(f"[ERROR] {target.name}: missing patch '{patch_file}'", file=sys.stderr)
+                errors += 1
                 continue
 
-            if spec.file not in parsed_cache:
+            if patch_file not in parsed_cache:
                 try:
-                    parsed_cache[spec.file] = config_editor.parse_patch_file(str(patch_path))
+                    parsed_cache[patch_file] = config_editor.parse_patch_file(str(patch_path))
                 except Exception as e:
-                    print(f"[ERROR] {target.name}: invalid patch '{spec.file}': {e}", file=sys.stderr)
+                    print(f"[ERROR] {target.name}: invalid patch '{patch_file}': {e}", file=sys.stderr)
                     errors += 1
                     continue
 
-            target_filename, edit_id, _ = parsed_cache[spec.file]
+            target_filename, edit_id, _ = parsed_cache[patch_file]
             block_key = (target_filename, edit_id)
             if block_key in seen_blocks:
                 print(
                     f"[ERROR] {target.name}: duplicate block ({target_filename}, {edit_id}) "
-                    f"from '{seen_blocks[block_key]}' and '{spec.file}'",
+                    f"from '{seen_blocks[block_key]}' and '{patch_file}'",
                     file=sys.stderr,
                 )
                 errors += 1
             else:
-                seen_blocks[block_key] = spec.file
+                seen_blocks[block_key] = patch_file
 
     print(
         f"Validated {len(targets)} target(s) and {len(parsed_cache)} patch file(s) "
         f"({errors} error(s))."
     )
-    if missing_optional:
-        print(f"Optional patch files not present: {', '.join(sorted(missing_optional))}")
 
     all_patch_files = {p.name for p in manifest.manifest_dir.glob("patch-*.md")}
     unreferenced = sorted(all_patch_files - referenced_files)
@@ -372,7 +302,6 @@ def apply_patches(manifest: Manifest, targets: list[Target], dry_run: bool = Fal
     patches_run = 0
     files_modified = 0
     skipped_dirs = 0
-    skipped_optional = 0
     errors = 0
 
     for target in targets:
@@ -383,34 +312,28 @@ def apply_patches(manifest: Manifest, targets: list[Target], dry_run: bool = Fal
             skipped_dirs += 1
             continue
 
-        for spec in target.patches:
-            patch_path = manifest.manifest_dir / spec.file
+        for patch_file in target.patches:
+            patch_path = manifest.manifest_dir / patch_file
             if not patch_path.is_file():
-                if spec.optional:
-                    print(f"- [SKIP] Optional patch not found: {spec.file}")
-                    skipped_optional += 1
-                else:
-                    print(f"- [ERROR] Required patch not found: {spec.file}", file=sys.stderr)
-                    errors += 1
+                print(f"- [ERROR] Patch not found: {patch_file}", file=sys.stderr)
+                errors += 1
                 continue
 
-            if spec.file not in parsed_cache:
+            if patch_file not in parsed_cache:
                 try:
-                    parsed_cache[spec.file] = config_editor.parse_patch_file(str(patch_path))
+                    parsed_cache[patch_file] = config_editor.parse_patch_file(str(patch_path))
                 except Exception as e:
-                    print(f"- [ERROR] Failed to parse '{spec.file}': {e}", file=sys.stderr)
+                    print(f"- [ERROR] Failed to parse '{patch_file}': {e}", file=sys.stderr)
                     errors += 1
                     continue
 
-            target_filename, edit_id, config_content = parsed_cache[spec.file]
-            mode = "recursive" if spec.recursive else "non-recursive"
-            print(f"Patch: {spec.file} -> {target_filename} ({edit_id}, {mode})")
+            target_filename, edit_id, config_content = parsed_cache[patch_file]
+            print(f"Patch: {patch_file} -> {target_filename} ({edit_id})")
             modified = config_editor.apply_parsed_patch(
                 target_filename,
                 edit_id,
                 config_content,
                 str(target.directory),
-                recursive=spec.recursive,
                 dry_run=dry_run,
             )
             patches_run += 1
@@ -421,7 +344,7 @@ def apply_patches(manifest: Manifest, targets: list[Target], dry_run: bool = Fal
     print(
         f"{prefix}Patch summary: {patches_run} patch step(s) executed, "
         f"{files_modified} file(s) modified, {skipped_dirs} missing dir(s) skipped, "
-        f"{skipped_optional} optional patch(es) skipped, {errors} error(s)."
+        f"{errors} error(s)."
     )
     return 1 if errors else 0
 
@@ -456,7 +379,6 @@ def run_update_skills(manifest: Manifest, targets: list[Target], dry_run: bool =
     commands: list[tuple[str, list[str]]] = [
         (t.name, [*manifest.docker.command, t.container, t.cli, "skills", "update"])
         for t in targets
-        if t.docker_enabled
     ]
     return _run_docker_commands(commands, dry_run=dry_run)
 
@@ -469,8 +391,6 @@ def run_set_web_backends(manifest: Manifest, targets: list[Target], dry_run: boo
 
     commands: list[tuple[str, list[str]]] = []
     for t in targets:
-        if not t.docker_enabled:
-            continue
         for key, value in manifest.docker.web_backends.items():
             config_key = key if "." in key else f"web.{key}"
             commands.append(
