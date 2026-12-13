@@ -198,26 +198,16 @@ def apply_parsed_patch(
     edit_id: str,
     config_content: str,
     search_dir: str,
-    recursive: bool = False,
     dry_run: bool = False,
 ) -> int:
     """
-    Walks search_dir (optionally recursively) and applies a parsed patch to all
-    files matching target_filename. Returns the count of modified files.
+    Applies a parsed patch to target_filename directly inside search_dir
+    if it exists. Returns the count of modified files (0 or 1).
     """
-    files_modified = 0
-    for root, dirs, files in os.walk(search_dir):
-        for file in files:
-            if file == target_filename:
-                filepath = os.path.join(root, file)
-                if process_file(filepath, edit_id, config_content, dry_run=dry_run):
-                    files_modified += 1
-
-        # If recursive flag is NOT set, clear dirs to prevent descending into subdirectories
-        if not recursive:
-            dirs.clear()
-
-    return files_modified
+    filepath = os.path.join(search_dir, target_filename)
+    if os.path.isfile(filepath) and process_file(filepath, edit_id, config_content, dry_run=dry_run):
+        return 1
+    return 0
 
 def _display_path(filepath: str) -> str:
     """Returns a concise relative path when inside cwd, otherwise the original path."""
@@ -669,7 +659,7 @@ def lint_md_patch(filepath: str) -> tuple[list[LintIssue], PatchMetadata]:
     return issues, metadata
 
 
-def _collect_md_patch_files(paths: list[str], recursive: bool = False) -> tuple[list[str], list[LintIssue]]:
+def _collect_md_patch_files(paths: list[str]) -> tuple[list[str], list[LintIssue]]:
     """Expands file and directory paths into a deduplicated list of .md patch files."""
     if not paths:
         paths = [os.path.dirname(os.path.abspath(__file__))]
@@ -685,26 +675,24 @@ def _collect_md_patch_files(paths: list[str], recursive: bool = False) -> tuple[
                 seen.add(abs_path)
                 collected.append(raw_path)
         elif os.path.isdir(raw_path):
-            for root, dirs, files in os.walk(raw_path):
-                dirs.sort()
-                for name in sorted(files):
-                    if name.startswith("patch-") and name.endswith(".md"):
-                        full = os.path.join(root, name)
-                        abs_path = os.path.abspath(full)
-                        if abs_path not in seen:
-                            seen.add(abs_path)
-                            collected.append(full)
-                if not recursive:
-                    dirs.clear()
+            for name in sorted(os.listdir(raw_path)):
+                if name.startswith("patch-") and name.endswith(".md"):
+                    full = os.path.join(raw_path, name)
+                    if not os.path.isfile(full):
+                        continue
+                    abs_path = os.path.abspath(full)
+                    if abs_path not in seen:
+                        seen.add(abs_path)
+                        collected.append(full)
         else:
             missing_errors.append(LintIssue(raw_path, 1, "ERROR", f"Path not found: {raw_path}"))
 
     return collected, missing_errors
 
 
-def run_lint(paths: list[str], recursive: bool = False) -> int:
+def run_lint(paths: list[str]) -> int:
     """Lints Markdown patch files, prints diagnostics, and returns an exit code."""
-    files, all_issues = _collect_md_patch_files(paths, recursive=recursive)
+    files, all_issues = _collect_md_patch_files(paths)
 
     if not files and not all_issues:
         print("No patch-*.md files found to lint.")
@@ -741,8 +729,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Edit configuration files using patch files, or lint Markdown patch files.",
         usage=(
-            "%(prog)s [-h] [-r] input_config search_dir\n"
-            "       %(prog)s --lint [-r] [path ...]"
+            "%(prog)s [-h] input_config search_dir\n"
+            "       %(prog)s --lint [path ...]"
         ),
     )
     parser.add_argument(
@@ -754,7 +742,6 @@ def main() -> None:
             "(defaults to all patch-*.md files in the script directory)."
         ),
     )
-    parser.add_argument("-r", dest="recursive", action="store_true", help="Enable recursive search into subdirectories.")
     parser.add_argument(
         "--lint",
         action="store_true",
@@ -763,11 +750,10 @@ def main() -> None:
 
     args = parser.parse_args()
     paths = cast(list[str], args.paths)
-    recursive = cast(bool, args.recursive)
     lint_mode = cast(bool, args.lint)
 
     if lint_mode:
-        sys.exit(run_lint(paths, recursive=recursive))
+        sys.exit(run_lint(paths))
 
     if len(paths) != 2:
         parser.error("apply mode requires exactly 2 arguments: input_config and search_dir")
@@ -795,7 +781,7 @@ def main() -> None:
     print(f"Starting search in: {search_dir}")
 
     files_modified = apply_parsed_patch(
-        target_filename, edit_id, config_content, search_dir, recursive=recursive
+        target_filename, edit_id, config_content, search_dir
     )
 
     print(f"Process complete. Modified {files_modified} file(s).")

@@ -5,7 +5,7 @@
 #   "<instance>"           -> <base_dir>/hermes-<instance>                    (container: hermes-<instance>, cli: hermes)
 #   "<instance>/<profile>" -> <base_dir>/hermes-<instance>/profiles/<profile> (container: hermes-<instance>, cli: <profile>)
 #
-# Every patch is applied non-recursively to the exact target directory.
+# Every patch is applied directly to the exact target directory (subdirectories are not scanned).
 # Only patches explicitly listed below are applied (no auto-apply by filename).
 
 # Base directory containing the hermes-<instance> folders (relative to this file, or absolute; supports ~).
