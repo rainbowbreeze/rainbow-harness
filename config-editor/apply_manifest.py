@@ -15,12 +15,13 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+from typing import cast
 
-try:
+if sys.version_info >= (3, 11):
     import tomllib
-except ModuleNotFoundError:
+else:
     try:
-        import tomli as tomllib  # type: ignore[no-redef]
+        import tomli as tomllib  # pyright: ignore[reportMissingImports]
     except ModuleNotFoundError:
         print(
             "Error: Python 3.11+ (stdlib 'tomllib') or 'tomli' is required to parse manifest.toml.",
@@ -31,9 +32,9 @@ except ModuleNotFoundError:
 import config_editor
 
 
-ALLOWED_PATCH_KEYS = {"file", "recursive", "optional"}
-ALLOWED_INSTANCE_KEYS = {"dir", "container", "cli", "docker", "groups", "patches", "profiles"}
-ALLOWED_PROFILE_KEYS = {"dir", "cli", "docker", "groups", "patches"}
+ALLOWED_PATCH_KEYS: set[str] = {"file", "recursive", "optional"}
+ALLOWED_INSTANCE_KEYS: set[str] = {"dir", "container", "cli", "docker", "groups", "patches", "profiles"}
+ALLOWED_PROFILE_KEYS: set[str] = {"dir", "cli", "docker", "groups", "patches"}
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,30 @@ class Manifest:
     targets: list[Target]
 
 
+def _as_table(value: object, context: str) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ValueError(f"{context} must be a table.")
+    return cast(dict[str, object], value)
+
+
+def _as_optional_table(value: object, context: str) -> dict[str, object]:
+    if value is None:
+        return {}
+    return _as_table(value, context)
+
+
+def _as_list(value: object, context: str) -> list[object]:
+    if not isinstance(value, list):
+        raise ValueError(f"{context} must be a list.")
+    return cast(list[object], value)
+
+
+def _as_optional_list(value: object, context: str) -> list[object]:
+    if value is None:
+        return []
+    return _as_list(value, context)
+
+
 def _parse_patch_entry(entry: object, context: str) -> PatchSpec:
     if isinstance(entry, str):
         if not entry.strip():
@@ -78,14 +103,15 @@ def _parse_patch_entry(entry: object, context: str) -> PatchSpec:
         return PatchSpec(file=entry.strip())
 
     if isinstance(entry, dict):
-        unknown = set(entry.keys()) - ALLOWED_PATCH_KEYS
+        entry_map = cast(dict[str, object], entry)
+        unknown = set(entry_map.keys()) - ALLOWED_PATCH_KEYS
         if unknown:
             raise ValueError(f"{context}: unknown patch key(s): {', '.join(sorted(unknown))}")
-        filename = entry.get("file")
+        filename = entry_map.get("file")
         if not isinstance(filename, str) or not filename.strip():
             raise ValueError(f"{context}: patch entry requires a non-empty string 'file'.")
-        recursive = entry.get("recursive", False)
-        optional = entry.get("optional", False)
+        recursive = entry_map.get("recursive", False)
+        optional = entry_map.get("optional", False)
         if not isinstance(recursive, bool):
             raise ValueError(f"{context} ({filename}): 'recursive' must be a boolean.")
         if not isinstance(optional, bool):
@@ -96,7 +122,7 @@ def _parse_patch_entry(entry: object, context: str) -> PatchSpec:
 
 
 def _expand_patches(
-    group_names: list[str],
+    group_names: list[object],
     raw_patches: list[object],
     groups: dict[str, list[PatchSpec]],
     context: str,
@@ -117,52 +143,53 @@ def load_manifest(manifest_path: Path) -> Manifest:
 
     try:
         with manifest_path.open("rb") as f:
-            data = tomllib.load(f)
+            data: dict[str, object] = tomllib.load(f)
     except Exception as e:
         raise ValueError(f"Failed to read manifest '{manifest_path}': {e}") from e
 
     # Parse [docker]
-    raw_docker = data.get("docker", {})
-    if not isinstance(raw_docker, dict):
-        raise ValueError("[docker] must be a table.")
-    docker_cmd = raw_docker.get("command", ["docker", "exec", "--user", "1000:1000"])
-    if not isinstance(docker_cmd, list) or not all(isinstance(part, str) for part in docker_cmd):
-        raise ValueError("[docker].command must be a list of strings.")
+    raw_docker = _as_optional_table(data.get("docker"), "[docker]")
+    raw_docker_cmd = raw_docker.get("command")
+    docker_cmd: list[str]
+    if raw_docker_cmd is None:
+        docker_cmd = ["docker", "exec", "--user", "1000:1000"]
+    else:
+        if not isinstance(raw_docker_cmd, list):
+            raise ValueError("[docker].command must be a list of strings.")
+        docker_cmd = []
+        for part in cast(list[object], raw_docker_cmd):
+            if not isinstance(part, str):
+                raise ValueError("[docker].command must be a list of strings.")
+            docker_cmd.append(part)
     default_cli = raw_docker.get("default_cli", "hermes")
     if not isinstance(default_cli, str) or not default_cli:
         raise ValueError("[docker].default_cli must be a non-empty string.")
-    raw_backends = raw_docker.get("web_backends", {})
-    if not isinstance(raw_backends, dict):
-        raise ValueError("[docker.web_backends] must be a table.")
-    web_backends = {str(k): str(v) for k, v in raw_backends.items()}
+    raw_backends = _as_optional_table(raw_docker.get("web_backends"), "[docker.web_backends]")
+    web_backends = {k: str(v) for k, v in raw_backends.items()}
     docker_cfg = DockerConfig(
-        command=list(docker_cmd),
+        command=docker_cmd,
         default_cli=default_cli,
         web_backends=web_backends,
     )
 
     # Parse [groups]
-    raw_groups = data.get("groups", {})
-    if not isinstance(raw_groups, dict):
-        raise ValueError("[groups] must be a table.")
+    raw_groups = _as_optional_table(data.get("groups"), "[groups]")
     groups: dict[str, list[PatchSpec]] = {}
     for group_name, entries in raw_groups.items():
-        if not isinstance(entries, list):
-            raise ValueError(f"[groups.{group_name}] must be a list.")
+        entry_list = _as_list(entries, f"[groups.{group_name}]")
         groups[group_name] = [
-            _parse_patch_entry(entry, f"[groups.{group_name}]") for entry in entries
+            _parse_patch_entry(entry, f"[groups.{group_name}]") for entry in entry_list
         ]
 
     # Parse [instances]
-    raw_instances = data.get("instances", {})
-    if not isinstance(raw_instances, dict) or not raw_instances:
+    raw_instances = _as_optional_table(data.get("instances"), "[instances]")
+    if not raw_instances:
         raise ValueError("[instances] must be a non-empty table.")
 
     targets: list[Target] = []
-    for inst_name, inst_cfg in raw_instances.items():
+    for inst_name, raw_inst_cfg in raw_instances.items():
         ctx = f"[instances.{inst_name}]"
-        if not isinstance(inst_cfg, dict):
-            raise ValueError(f"{ctx} must be a table.")
+        inst_cfg = _as_table(raw_inst_cfg, ctx)
         unknown = set(inst_cfg.keys()) - ALLOWED_INSTANCE_KEYS
         if unknown:
             raise ValueError(f"{ctx}: unknown key(s): {', '.join(sorted(unknown))}")
@@ -171,8 +198,8 @@ def load_manifest(manifest_path: Path) -> Manifest:
         container = inst_cfg.get("container", f"hermes-{inst_name}")
         cli = inst_cfg.get("cli", docker_cfg.default_cli)
         docker_enabled = inst_cfg.get("docker", True)
-        inst_groups = inst_cfg.get("groups", [])
-        inst_patches = inst_cfg.get("patches", [])
+        inst_groups = _as_optional_list(inst_cfg.get("groups"), f"{ctx}.groups")
+        inst_patches = _as_optional_list(inst_cfg.get("patches"), f"{ctx}.patches")
 
         if not isinstance(raw_dir, str) or not raw_dir:
             raise ValueError(f"{ctx}.dir must be a non-empty string.")
@@ -182,8 +209,6 @@ def load_manifest(manifest_path: Path) -> Manifest:
             raise ValueError(f"{ctx}.cli must be a non-empty string.")
         if not isinstance(docker_enabled, bool):
             raise ValueError(f"{ctx}.docker must be a boolean.")
-        if not isinstance(inst_groups, list) or not isinstance(inst_patches, list):
-            raise ValueError(f"{ctx}.groups and {ctx}.patches must be lists.")
 
         targets.append(
             Target(
@@ -199,13 +224,10 @@ def load_manifest(manifest_path: Path) -> Manifest:
             )
         )
 
-        raw_profiles = inst_cfg.get("profiles", {})
-        if not isinstance(raw_profiles, dict):
-            raise ValueError(f"{ctx}.profiles must be a table.")
-        for prof_name, prof_cfg in raw_profiles.items():
+        raw_profiles = _as_optional_table(inst_cfg.get("profiles"), f"{ctx}.profiles")
+        for prof_name, raw_prof_cfg in raw_profiles.items():
             pctx = f"[instances.{inst_name}.profiles.{prof_name}]"
-            if not isinstance(prof_cfg, dict):
-                raise ValueError(f"{pctx} must be a table.")
+            prof_cfg = _as_table(raw_prof_cfg, pctx)
             unknown_p = set(prof_cfg.keys()) - ALLOWED_PROFILE_KEYS
             if unknown_p:
                 raise ValueError(f"{pctx}: unknown key(s): {', '.join(sorted(unknown_p))}")
@@ -213,8 +235,8 @@ def load_manifest(manifest_path: Path) -> Manifest:
             p_raw_dir = prof_cfg.get("dir", f"{raw_dir}/profiles/{prof_name}")
             p_cli = prof_cfg.get("cli", prof_name)
             p_docker = prof_cfg.get("docker", docker_enabled)
-            p_groups = prof_cfg.get("groups", [])
-            p_patches = prof_cfg.get("patches", [])
+            p_groups = _as_optional_list(prof_cfg.get("groups"), f"{pctx}.groups")
+            p_patches = _as_optional_list(prof_cfg.get("patches"), f"{pctx}.patches")
 
             if not isinstance(p_raw_dir, str) or not p_raw_dir:
                 raise ValueError(f"{pctx}.dir must be a non-empty string.")
@@ -222,8 +244,6 @@ def load_manifest(manifest_path: Path) -> Manifest:
                 raise ValueError(f"{pctx}.cli must be a non-empty string.")
             if not isinstance(p_docker, bool):
                 raise ValueError(f"{pctx}.docker must be a boolean.")
-            if not isinstance(p_groups, list) or not isinstance(p_patches, list):
-                raise ValueError(f"{pctx}.groups and {pctx}.patches must be lists.")
 
             targets.append(
                 Target(
@@ -433,7 +453,7 @@ def _run_docker_commands(commands: list[tuple[str, list[str]]], dry_run: bool = 
 
 def run_update_skills(manifest: Manifest, targets: list[Target], dry_run: bool = False) -> int:
     print("=== Updating Hermes skills ===")
-    commands = [
+    commands: list[tuple[str, list[str]]] = [
         (t.name, [*manifest.docker.command, t.container, t.cli, "skills", "update"])
         for t in targets
         if t.docker_enabled
@@ -518,20 +538,28 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    manifest_arg = cast(str, args.manifest)
+    only_arg = cast(list[str] | None, args.only)
+    validate_flag = cast(bool, args.validate)
+    all_flag = cast(bool, args.all)
+    apply_flag = cast(bool, args.apply_patches)
+    skills_flag = cast(bool, args.update_skills)
+    backends_flag = cast(bool, args.set_web_backends)
+    dry_run_flag = cast(bool, args.dry_run)
 
     try:
-        manifest = load_manifest(Path(args.manifest))
-        targets = filter_targets(manifest.targets, args.only)
+        manifest = load_manifest(Path(manifest_arg))
+        targets = filter_targets(manifest.targets, only_arg)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
 
-    if args.validate:
+    if validate_flag:
         return validate_manifest(manifest, targets)
 
-    do_patches = args.all or args.apply_patches
-    do_skills = args.all or args.update_skills
-    do_backends = args.all or args.set_web_backends
+    do_patches = all_flag or apply_flag
+    do_skills = all_flag or skills_flag
+    do_backends = all_flag or backends_flag
 
     # Default action when no explicit action flag is given
     if not (do_patches or do_skills or do_backends):
@@ -539,11 +567,11 @@ def main(argv: list[str] | None = None) -> int:
 
     exit_code = 0
     if do_patches:
-        exit_code |= apply_patches(manifest, targets, dry_run=args.dry_run)
+        exit_code |= apply_patches(manifest, targets, dry_run=dry_run_flag)
     if do_skills:
-        exit_code |= run_update_skills(manifest, targets, dry_run=args.dry_run)
+        exit_code |= run_update_skills(manifest, targets, dry_run=dry_run_flag)
     if do_backends:
-        exit_code |= run_set_web_backends(manifest, targets, dry_run=args.dry_run)
+        exit_code |= run_set_web_backends(manifest, targets, dry_run=dry_run_flag)
 
     return exit_code
 

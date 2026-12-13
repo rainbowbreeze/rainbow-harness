@@ -65,5 +65,6 @@ python3 config_editor.py --lint patch-soul-samantha.md   # Specific file(s) or d
 - For `patch-soul-*.md` files, write instructions in English and second person (`You are...` / imperative), start injected headings at `##`, include at least the four-section template (`## Identity`, `## Voice & Tone`, `## Core Principles`, `## Boundaries`) for personas (additional `##` sections are allowed), and use a single `## <Trait Name>` section with concise bullets for shared traits.
 - Keep `manifest.toml` synchronized when adding, renaming, or removing patches, instances, or profiles, and verify with `./reapply_config.sh --validate` and `python3 config_editor.py --lint`.
 - Mark local-only secret patches (such as `patch-env-discord.md`) with `optional = true` in `manifest.toml` so checkouts without secrets skip cleanly.
+- Keep `config_editor.py` and `apply_manifest.py` fully type-annotated so strict static type checkers (such as Pyright/Pylance) pass cleanly.
 - Never commit secrets or tokens directly into tracked patch files.
 - Keep this `AGENTS.md` updated whenever the folder's scripts, conventions, or structure change.

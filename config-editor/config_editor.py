@@ -4,24 +4,28 @@ Configuration Editor Script
 Edits configuration files by inserting or replacing a block of text identified by an edit ID.
 """
 
-import os
-import sys
-import argparse
-import configparser
-from dataclasses import dataclass
-import re
+from __future__ import annotations
 
-ALLOWED_FRONTMATTER_KEYS = {"edit_id", "filename"}
+import argparse
+from dataclasses import dataclass
+import os
+import re
+import sys
+from typing import Literal, TypedDict, cast
+
+Severity = Literal["ERROR", "WARN"]
+
+ALLOWED_FRONTMATTER_KEYS: set[str] = {"edit_id", "filename"}
 EDIT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 PATCH_MD_NAME_RE = re.compile(r"^patch-[a-z0-9]+-[a-z0-9][a-z0-9_-]*\.md$")
-PREFIX_EXPECTED_FILENAME = {
+PREFIX_EXPECTED_FILENAME: dict[str, tuple[str, Severity]] = {
     "patch-soul-": ("SOUL.md", "ERROR"),
     "patch-agents-": ("AGENTS.md", "ERROR"),
     "patch-env-": (".env", "ERROR"),
     "patch-config-": ("config.yaml", "WARN"),
 }
-PERSONA_REQUIRED_SECTIONS = ("Identity", "Voice & Tone", "Core Principles", "Boundaries")
-IDENTITY_REQUIRED_FIELDS = ("Name", "Role", "Mission")
+PERSONA_REQUIRED_SECTIONS: tuple[str, ...] = ("Identity", "Voice & Tone", "Core Principles", "Boundaries")
+IDENTITY_REQUIRED_FIELDS: tuple[str, ...] = ("Name", "Role", "Mission")
 FENCE_OPEN_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 FENCE_CLOSE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})\s*$")
 ATX_HEADING_RE = re.compile(r"^(#{1,6})(?:\s+(.*?))?\s*$")
@@ -35,15 +39,22 @@ INLINE_CODE_OR_QUOTE_RE = re.compile(r"`[^`]*`|\"[^\"]*\"")
 class LintIssue:
     filepath: str
     line: int
-    severity: str  # "ERROR" or "WARN"
+    severity: Severity
     message: str
 
-    def format(self):
+    def format(self) -> str:
         return f"{self.filepath}:{self.line}: [{self.severity}] {self.message}"
+
+
+class PatchMetadata(TypedDict):
+    edit_id: str | None
+    edit_id_line: int
+    filename: str | None
+
 
 # Add abundant comments in the source file as requested by user rule.
 
-def get_markers(filepath, edit_id):
+def get_markers(filepath: str, edit_id: str) -> tuple[str, str]:
     """
     Returns the appropriate begin and end markers based on the file extension.
     Supported extensions: .yml, .env, .json, .md
@@ -59,7 +70,7 @@ def get_markers(filepath, edit_id):
         # Default to '#' if unknown
         return f"# BEGIN {edit_id}", f"# END {edit_id}"
 
-def process_file(filepath, edit_id, config_content, dry_run=False):
+def process_file(filepath: str, edit_id: str, config_content: str, dry_run: bool = False) -> bool:
     """
     Reads the file, looks for the edit ID block.
     If it exists, replaces it with the new content.
@@ -117,14 +128,14 @@ def process_file(filepath, edit_id, config_content, dry_run=False):
         return False
 
 
-def _strip_matching_quotes(value):
+def _strip_matching_quotes(value: str) -> str:
     """Removes a single pair of matching surrounding single or double quotes."""
     if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
         return value[1:-1]
     return value
 
 
-def _parse_frontmatter_patch(lines):
+def _parse_frontmatter_patch(lines: list[str]) -> tuple[str, str, str]:
     """
     Parses a patch file using YAML-style frontmatter:
         ---
@@ -133,9 +144,9 @@ def _parse_frontmatter_patch(lines):
         ---
         <raw payload until EOF>
     """
-    target_filename = None
-    edit_id = None
-    closing_index = None
+    target_filename: str | None = None
+    edit_id: str | None = None
+    closing_index: int | None = None
 
     for idx in range(1, len(lines)):
         stripped = lines[idx].strip()
@@ -167,7 +178,7 @@ def _parse_frontmatter_patch(lines):
     return target_filename, edit_id, body.strip('\n') + '\n'
 
 
-def parse_patch_file(input_config_path):
+def parse_patch_file(input_config_path: str) -> tuple[str, str, str]:
     """
     Parses a YAML-frontmatter Markdown patch file and returns
     (target_filename, edit_id, config_content). The body may be empty.
@@ -182,7 +193,14 @@ def parse_patch_file(input_config_path):
     return _parse_frontmatter_patch(lines)
 
 
-def apply_parsed_patch(target_filename, edit_id, config_content, search_dir, recursive=False, dry_run=False):
+def apply_parsed_patch(
+    target_filename: str,
+    edit_id: str,
+    config_content: str,
+    search_dir: str,
+    recursive: bool = False,
+    dry_run: bool = False,
+) -> int:
     """
     Walks search_dir (optionally recursively) and applies a parsed patch to all
     files matching target_filename. Returns the count of modified files.
@@ -201,7 +219,7 @@ def apply_parsed_patch(target_filename, edit_id, config_content, search_dir, rec
 
     return files_modified
 
-def _display_path(filepath):
+def _display_path(filepath: str) -> str:
     """Returns a concise relative path when inside cwd, otherwise the original path."""
     abs_path = os.path.abspath(filepath)
     cwd = os.getcwd()
@@ -212,7 +230,12 @@ def _display_path(filepath):
     return filepath if rel.startswith("..") else rel
 
 
-def _lint_soul_sections(display_path, h2_headings, h2_sections, issues):
+def _lint_soul_sections(
+    display_path: str,
+    h2_headings: list[tuple[int, str]],
+    h2_sections: dict[str, list[tuple[int, str]]],
+    issues: list[LintIssue],
+) -> None:
     """Validates SOUL.md persona (at least the 4 required sections) or shared trait (1-section) structure."""
     if not h2_headings:
         return
@@ -222,9 +245,9 @@ def _lint_soul_sections(display_path, h2_headings, h2_sections, issues):
 
     if is_persona:
         first_h2_line = h2_headings[0][0]
-        canonical_seen = []
-        identity_line = None
-        identity_key = None
+        canonical_seen: list[str] = []
+        identity_line: int | None = None
+        identity_key: str | None = None
 
         for line_no, title in h2_headings:
             lower = title.casefold()
@@ -256,7 +279,7 @@ def _lint_soul_sections(display_path, h2_headings, h2_sections, issues):
                 + ", ".join(PERSONA_REQUIRED_SECTIONS) + ".",
             ))
 
-        if identity_key is not None:
+        if identity_key is not None and identity_line is not None:
             identity_lines = [text for _, text in h2_sections.get(identity_key, [])]
             for field in IDENTITY_REQUIRED_FIELDS:
                 pattern = re.compile(rf"^-\s+\*\*{re.escape(field)}:\*\*\s+\S")
@@ -282,15 +305,15 @@ def _lint_soul_sections(display_path, h2_headings, h2_sections, issues):
         ))
 
 
-def lint_md_patch(filepath):
+def lint_md_patch(filepath: str) -> tuple[list[LintIssue], PatchMetadata]:
     """
     Validates the format of a YAML-frontmatter Markdown (.md) patch file.
     Returns (issues, metadata) where metadata is a dict containing parsed
     'edit_id', 'edit_id_line', and 'filename' (values may be None on error).
     """
     display_path = _display_path(filepath)
-    issues = []
-    metadata = {"edit_id": None, "edit_id_line": 1, "filename": None}
+    issues: list[LintIssue] = []
+    metadata: PatchMetadata = {"edit_id": None, "edit_id_line": 1, "filename": None}
 
     basename = os.path.basename(filepath)
     if not basename.lower().endswith(".md"):
@@ -364,10 +387,10 @@ def lint_md_patch(filepath):
         ))
         return issues, metadata
 
-    closing_index = None
-    seen_keys = set()
-    edit_id = None
-    target_filename = None
+    closing_index: int | None = None
+    seen_keys: set[str] = set()
+    edit_id: str | None = None
+    target_filename: str | None = None
 
     for idx in range(1, len(lines)):
         line_no = idx + 1
@@ -502,17 +525,17 @@ def lint_md_patch(filepath):
     if not is_markdown_target:
         return issues, metadata
 
-    fence_char = None
+    fence_char: str | None = None
     fence_len = 0
     fence_line = 0
-    first_content = None  # (line_no, is_h2)
-    prev_heading_level = None
-    current_heading = None  # (line_no, level, label)
+    first_content: tuple[int, bool] | None = None  # (line_no, is_h2)
+    prev_heading_level: int | None = None
+    current_heading: tuple[int, int, str] | None = None  # (line_no, level, label)
     current_section_has_content = False
-    seen_h2 = set()
-    h2_headings = []
-    h2_sections = {}
-    current_h2 = None
+    seen_h2: set[str] = set()
+    h2_headings: list[tuple[int, str]] = []
+    h2_sections: dict[str, list[tuple[int, str]]] = {}
+    current_h2: str | None = None
 
     for offset, line in enumerate(body_lines):
         line_no = body_start_idx + 1 + offset
@@ -520,8 +543,10 @@ def lint_md_patch(filepath):
         if fence_char is not None:
             current_section_has_content = True
             close_match = FENCE_CLOSE_RE.match(line)
-            if close_match and close_match.group(1)[0] == fence_char and len(close_match.group(1)) >= fence_len:
-                fence_char = None
+            if close_match:
+                close_fence: str = close_match.group(1)
+                if close_fence[0] == fence_char and len(close_fence) >= fence_len:
+                    fence_char = None
             continue
 
         open_match = FENCE_OPEN_RE.match(line)
@@ -529,8 +554,9 @@ def lint_md_patch(filepath):
             if first_content is None:
                 first_content = (line_no, False)
             current_section_has_content = True
-            fence_char = open_match.group(1)[0]
-            fence_len = len(open_match.group(1))
+            open_fence: str = open_match.group(1)
+            fence_char = open_fence[0]
+            fence_len = len(open_fence)
             fence_line = line_no
             continue
 
@@ -539,8 +565,10 @@ def lint_md_patch(filepath):
 
         heading_match = ATX_HEADING_RE.match(line)
         if heading_match:
-            level = len(heading_match.group(1))
-            title = (heading_match.group(2) or "").strip()
+            hashes: str = heading_match.group(1)
+            raw_title: str | None = heading_match.group(2)
+            level = len(hashes)
+            title = (raw_title or "").strip()
             if first_content is None:
                 first_content = (line_no, level == 2 and bool(title))
 
@@ -641,14 +669,14 @@ def lint_md_patch(filepath):
     return issues, metadata
 
 
-def _collect_md_patch_files(paths, recursive=False):
+def _collect_md_patch_files(paths: list[str], recursive: bool = False) -> tuple[list[str], list[LintIssue]]:
     """Expands file and directory paths into a deduplicated list of .md patch files."""
     if not paths:
         paths = [os.path.dirname(os.path.abspath(__file__))]
 
-    collected = []
-    seen = set()
-    missing_errors = []
+    collected: list[str] = []
+    seen: set[str] = set()
+    missing_errors: list[LintIssue] = []
 
     for raw_path in paths:
         if os.path.isfile(raw_path):
@@ -674,7 +702,7 @@ def _collect_md_patch_files(paths, recursive=False):
     return collected, missing_errors
 
 
-def run_lint(paths, recursive=False):
+def run_lint(paths: list[str], recursive: bool = False) -> int:
     """Lints Markdown patch files, prints diagnostics, and returns an exit code."""
     files, all_issues = _collect_md_patch_files(paths, recursive=recursive)
 
@@ -682,7 +710,7 @@ def run_lint(paths, recursive=False):
         print("No patch-*.md files found to lint.")
         return 0
 
-    seen_ids = {}  # (filename, edit_id) -> display_path
+    seen_ids: dict[tuple[str, str], str] = {}  # (filename, edit_id) -> display_path
     for filepath in files:
         issues, metadata = lint_md_patch(filepath)
         all_issues.extend(issues)
@@ -709,7 +737,7 @@ def run_lint(paths, recursive=False):
     return 1 if error_count else 0
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="Edit configuration files using patch files, or lint Markdown patch files.",
         usage=(
@@ -734,14 +762,17 @@ def main():
     )
 
     args = parser.parse_args()
+    paths = cast(list[str], args.paths)
+    recursive = cast(bool, args.recursive)
+    lint_mode = cast(bool, args.lint)
 
-    if args.lint:
-        sys.exit(run_lint(args.paths, recursive=args.recursive))
+    if lint_mode:
+        sys.exit(run_lint(paths, recursive=recursive))
 
-    if len(args.paths) != 2:
+    if len(paths) != 2:
         parser.error("apply mode requires exactly 2 arguments: input_config and search_dir")
 
-    input_config_path, search_dir = args.paths
+    input_config_path, search_dir = paths
     
     # Check if the input file exists
     if not os.path.isfile(input_config_path):
@@ -764,7 +795,7 @@ def main():
     print(f"Starting search in: {search_dir}")
 
     files_modified = apply_parsed_patch(
-        target_filename, edit_id, config_content, search_dir, recursive=args.recursive
+        target_filename, edit_id, config_content, search_dir, recursive=recursive
     )
 
     print(f"Process complete. Modified {files_modified} file(s).")
