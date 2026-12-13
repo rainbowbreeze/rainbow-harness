@@ -124,6 +124,7 @@ all = [
   "patch-env-google_vertex_credentials-school.md",
   "patch-env-discord.md",
   "patch-env-brain_mainfolder.md",
+  "patch-env-professor.md",
   "patch-soul-prof-socrates.md",
   "patch-soul-measuretwice.md",
   "patch-soul-replyinitalian.md",
