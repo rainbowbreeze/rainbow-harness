@@ -2,30 +2,35 @@
 """
 Configuration Editor and Manifest Runner for Hermes Agent.
 
-Applies YAML-frontmatter Markdown patches (individually or from manifest.toml)
-by inserting or replacing marker-delimited blocks identified by edit_id, lints
-Markdown patch files, validates manifests, and runs optional Docker maintenance
-commands across Hermes instances and profiles.
+Applies YAML-frontmatter Markdown patches from manifest.toml by inserting or
+replacing marker-delimited blocks identified by edit_id, validates manifests,
+lints Markdown patch files, and runs optional Docker maintenance commands
+across Hermes instances and profiles. Requires Python 3.11+.
 """
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 from dataclasses import dataclass
-import os
 from pathlib import Path
 import re
 import shlex
 import subprocess
 import sys
-from typing import Literal, TypedDict, cast
+import tomllib
+from typing import Literal, TextIO, TypedDict, cast
 
 Severity = Literal["ERROR", "WARN"]
+ApplyStatus = Literal["created", "updated", "appended", "error"]
 
 ALLOWED_FRONTMATTER_KEYS: set[str] = {"edit_id", "filename"}
 ALLOWED_TOP_KEYS: set[str] = {"base_dir", "docker", "defaults", "targets"}
 ALLOWED_DOCKER_KEYS: set[str] = {"command", "default_cli", "web_backends"}
 ALLOWED_DEFAULTS_KEYS: set[str] = {"all"}
+HASH_COMMENT_SUFFIXES: set[str] = {".yml", ".yaml", ".env", ".conf", ".sh", ".py"}
+SLASH_COMMENT_SUFFIXES: set[str] = {".jsonc", ".js", ".ts"}
+HTML_COMMENT_SUFFIXES: set[str] = {".md", ".html", ".xml"}
 EDIT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 PATCH_MD_NAME_RE = re.compile(r"^patch-[a-z0-9]+-[a-z0-9][a-z0-9_-]*\.md$")
 PREFIX_EXPECTED_FILENAME: dict[str, tuple[str, Severity]] = {
@@ -63,6 +68,13 @@ class PatchMetadata(TypedDict):
 
 
 @dataclass(frozen=True)
+class FrontmatterResult:
+    metadata: PatchMetadata
+    closing_index: int | None
+    issues: list[LintIssue]
+
+
+@dataclass(frozen=True)
 class DockerConfig:
     command: list[str]
     default_cli: str
@@ -89,80 +101,33 @@ class Manifest:
     targets: list[Target]
 
 
-# Add abundant comments in the source file as requested by user rule.
+# --- Shared helpers ---
 
-def get_markers(filepath: str, edit_id: str) -> tuple[str, str]:
-    """
-    Returns the appropriate begin and end markers based on the file extension.
-    Supported extensions: .yml, .env, .json, .md
-    """
-    ext = os.path.splitext(filepath)[1].lower()
-    if ext in ['.yml', '.yaml', '.env', '.conf', '.sh', '.py']:
-        return f"# BEGIN {edit_id}", f"# END {edit_id}"
-    elif ext in ['.json', '.js', '.ts']:
-        return f"// BEGIN {edit_id}", f"// END {edit_id}"
-    elif ext in ['.md', '.html', '.xml']:
-        return f"<!-- BEGIN {edit_id} -->", f"<!-- END {edit_id} -->"
-    else:
-        # Default to '#' if unknown
-        return f"# BEGIN {edit_id}", f"# END {edit_id}"
 
-def process_file(filepath: str, edit_id: str, config_content: str, dry_run: bool = False) -> bool:
-    """
-    Reads the file, looks for the edit ID block.
-    If it exists, replaces it with the new content.
-    If not, appends the new content to the end of the file.
-    """
-    begin_marker, end_marker = get_markers(filepath, edit_id)
-    
-    stripped_content = config_content.strip('\n')
-    if stripped_content.strip():
-        core_block = f"{begin_marker}\n{stripped_content}\n{end_marker}"
-    else:
-        core_block = f"{begin_marker}\n{end_marker}"
-    
-    try:
-        with open(filepath, 'r', encoding='utf-8') as f:
-            content = f.read()
-    except Exception as e:
-        # Insert error handling block as requested by user rule.
-        print(f"- Error reading file {filepath}: {e}")
-        return False
+def _is_bare_filename(value: str) -> bool:
+    """Returns True if value is a non-empty bare filename without path separators."""
+    return bool(value) and "/" not in value and "\\" not in value and value not in (".", "..")
 
-    escaped_begin = re.escape(begin_marker)
-    escaped_end = re.escape(end_marker)
-    
-    # Match just the block itself without consuming surrounding whitespace
-    pattern = re.compile(rf"{escaped_begin}.*?{escaped_end}", re.DOTALL)
-    
-    prefix = "[DRY-RUN] " if dry_run else ""
-    if pattern.search(content):
-        print(f"- {prefix}Updating existing block in: {filepath}")
-        new_content = pattern.sub(core_block, content)
-    else:
-        print(f"- {prefix}Appending new block to: {filepath}")
-        if content:
-            if not content.endswith('\n'):
-                content += '\n\n'
-            elif not content.endswith('\n\n'):
-                content += '\n'
-        new_content = content + core_block + '\n\n'
-        
-    # Add a newline after the edited block (at EOF) only if not already present
-    if not new_content.endswith('\n'):
-        new_content += '\n'
 
-    if dry_run:
-        return True
+def _is_json_filename(filename: str) -> bool:
+    """Returns True if filename denotes a strict .json file."""
+    path = Path(filename)
+    return path.name.lower() == ".json" or path.suffix.lower() == ".json"
 
-    try:
-        with open(filepath, 'w', encoding='utf-8') as f:
-            f.write(new_content)
-        return True
-    except Exception as e:
-        # Insert error handling block
-        print(f"- Error writing to file {filepath}: {e}")
-        return False
+
+def _sort_issues(issues: list[LintIssue]) -> list[LintIssue]:
+    """Sorts lint issues in place by line number, with errors before warnings."""
+    issues.sort(key=lambda i: (i.line, 0 if i.severity == "ERROR" else 1))
+    return issues
+
+
+def _display_path(filepath: Path) -> str:
+    """Returns a concise relative path when inside cwd, otherwise the original path."""
+    abs_path = filepath.resolve()
+    cwd = Path.cwd().resolve()
+    if abs_path.is_relative_to(cwd):
+        return str(abs_path.relative_to(cwd))
+    return str(filepath)
 
 
 def _strip_matching_quotes(value: str) -> str:
@@ -172,89 +137,363 @@ def _strip_matching_quotes(value: str) -> str:
     return value
 
 
-def _parse_frontmatter_patch(lines: list[str]) -> tuple[str, str, str]:
+# --- Patch markers, parsing, and application ---
+
+
+def get_markers(filepath: str | Path, edit_id: str) -> tuple[str, str]:
     """
-    Parses a patch file using YAML-style frontmatter:
-        ---
-        edit_id: <id>
-        filename: <target>
-        ---
-        <raw payload until EOF>
+    Returns the begin and end comment markers based on the target filename or extension.
+    Raises ValueError for strict .json files because JSON does not allow comments.
     """
-    target_filename: str | None = None
-    edit_id: str | None = None
+    path = Path(filepath)
+    name = path.name.lower()
+    suffix = path.suffix.lower()
+    if name == ".json" or suffix == ".json":
+        raise ValueError(
+            f"Unsupported target file '{path.name}': strict .json does not allow comments "
+            "(use .jsonc if comments are supported)."
+        )
+    if name == ".env" or suffix in HASH_COMMENT_SUFFIXES:
+        return f"# BEGIN {edit_id}", f"# END {edit_id}"
+    if suffix in SLASH_COMMENT_SUFFIXES:
+        return f"// BEGIN {edit_id}", f"// END {edit_id}"
+    if suffix in HTML_COMMENT_SUFFIXES:
+        return f"<!-- BEGIN {edit_id} -->", f"<!-- END {edit_id} -->"
+    return f"# BEGIN {edit_id}", f"# END {edit_id}"
+
+
+def _parse_frontmatter(lines: list[str], display_path: str) -> FrontmatterResult:
+    """
+    Parses and validates YAML-style frontmatter from newline-stripped lines.
+    Shared by parse_patch_file and lint_md_patch so both enforce identical rules.
+    """
+    issues: list[LintIssue] = []
+    metadata: PatchMetadata = {"edit_id": None, "edit_id_line": 1, "filename": None}
+
+    if not lines or lines[0].strip() != "---":
+        issues.append(LintIssue(
+            display_path, 1, "ERROR",
+            "File must start with YAML frontmatter ('---') on line 1.",
+        ))
+        return FrontmatterResult(metadata=metadata, closing_index=None, issues=issues)
+
     closing_index: int | None = None
+    seen_keys: set[str] = set()
 
     for idx in range(1, len(lines)):
+        line_no = idx + 1
         stripped = lines[idx].strip()
-        if stripped == '---':
+        if stripped == "---":
             closing_index = idx
             break
-        if not stripped or stripped.startswith('#'):
+        if not stripped or stripped.startswith("#"):
             continue
-        if ':' not in stripped:
-            raise ValueError(f"Invalid frontmatter line (expected 'key: value'): {stripped}")
-        key, raw_value = stripped.split(':', 1)
+        if ":" not in stripped:
+            issues.append(LintIssue(
+                display_path, line_no, "ERROR",
+                f"Invalid frontmatter line (expected 'key: value'): {stripped}",
+            ))
+            continue
+
+        key, raw_value = stripped.split(":", 1)
         key = key.strip()
-        value = _strip_matching_quotes(raw_value.strip())
-        if key == 'filename':
-            target_filename = value
-        elif key == 'edit_id':
-            edit_id = value
+        raw_value = raw_value.strip()
+
+        if not key:
+            issues.append(LintIssue(display_path, line_no, "ERROR", "Empty frontmatter key."))
+            continue
+
+        unclosed_quote = False
+        if raw_value and raw_value[0] in ("'", '"') and (
+            len(raw_value) < 2 or raw_value[-1] != raw_value[0]
+        ):
+            issues.append(LintIssue(
+                display_path, line_no, "ERROR",
+                f"Unclosed quote in frontmatter value for '{key}'.",
+            ))
+            unclosed_quote = True
+            value = raw_value
+        else:
+            value = _strip_matching_quotes(raw_value)
+
+        if key in seen_keys:
+            issues.append(LintIssue(
+                display_path, line_no, "ERROR",
+                f"Duplicate frontmatter key '{key}'.",
+            ))
+            continue
+        seen_keys.add(key)
+
+        if key not in ALLOWED_FRONTMATTER_KEYS:
+            issues.append(LintIssue(
+                display_path, line_no, "WARN",
+                f"Unknown frontmatter key '{key}' (expected 'edit_id' or 'filename').",
+            ))
+        elif key == "edit_id":
+            metadata["edit_id_line"] = line_no
+            if unclosed_quote:
+                continue
+            metadata["edit_id"] = value or None
+            if not value:
+                issues.append(LintIssue(display_path, line_no, "ERROR", "Frontmatter 'edit_id' cannot be empty."))
+            elif not EDIT_ID_RE.match(value):
+                issues.append(LintIssue(
+                    display_path, line_no, "ERROR",
+                    f"Invalid edit_id '{value}'; use lowercase letters, digits, hyphens, or underscores.",
+                ))
+        elif key == "filename":
+            if unclosed_quote:
+                continue
+            metadata["filename"] = value or None
+            if not value:
+                issues.append(LintIssue(display_path, line_no, "ERROR", "Frontmatter 'filename' cannot be empty."))
+            elif not _is_bare_filename(value):
+                issues.append(LintIssue(
+                    display_path, line_no, "ERROR",
+                    f"Frontmatter 'filename' must be a bare filename, not a path: '{value}'.",
+                ))
+            elif _is_json_filename(value):
+                issues.append(LintIssue(
+                    display_path, line_no, "ERROR",
+                    f"Unsupported target filename '{value}': strict .json does not allow comments "
+                    "(use .jsonc if comments are supported).",
+                ))
 
     if closing_index is None:
-        raise ValueError("Unclosed YAML frontmatter '---' block in input file.")
+        issues.append(LintIssue(display_path, 1, "ERROR", "Unclosed YAML frontmatter '---' block."))
+        return FrontmatterResult(metadata=metadata, closing_index=None, issues=issues)
 
-    body = "".join(lines[closing_index + 1:])
-    if not target_filename or not edit_id:
-        raise ValueError("Missing 'filename' or 'edit_id' in frontmatter patch file.")
+    if "edit_id" not in seen_keys:
+        issues.append(LintIssue(display_path, 1, "ERROR", "Missing required frontmatter key 'edit_id'."))
+    if "filename" not in seen_keys:
+        issues.append(LintIssue(display_path, 1, "ERROR", "Missing required frontmatter key 'filename'."))
 
-    if not body.strip():
-        return target_filename, edit_id, ""
-
-    return target_filename, edit_id, body.strip('\n') + '\n'
+    return FrontmatterResult(metadata=metadata, closing_index=closing_index, issues=issues)
 
 
-def parse_patch_file(input_config_path: str) -> tuple[str, str, str]:
+def _find_self_marker_issues(
+    display_path: str,
+    body_lines: list[str],
+    body_start_idx: int,
+    target_filename: str,
+    edit_id: str,
+) -> list[LintIssue]:
+    """Returns errors for any body line that matches the patch's own BEGIN/END marker."""
+    try:
+        begin_marker, end_marker = get_markers(target_filename, edit_id)
+    except ValueError:
+        return []
+
+    issues: list[LintIssue] = []
+    for offset, line in enumerate(body_lines):
+        stripped = line.strip()
+        if stripped in (begin_marker, end_marker):
+            issues.append(LintIssue(
+                display_path,
+                body_start_idx + 1 + offset,
+                "ERROR",
+                f"Body must not contain its own block marker '{stripped}'.",
+            ))
+    return issues
+
+
+def parse_patch_file(patch_path: str | Path) -> tuple[str, str, str]:
     """
     Parses a YAML-frontmatter Markdown patch file and returns
     (target_filename, edit_id, config_content). The body may be empty.
-    Raises ValueError if frontmatter or required fields are missing.
+    Raises ValueError on invalid frontmatter, unsupported target filenames,
+    or bodies containing their own block markers.
     """
-    with open(input_config_path, 'r', encoding='utf-8') as f:
-        lines = f.readlines()
+    path = Path(patch_path)
+    text = path.read_text(encoding="utf-8")
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    lines = text.split("\n")
+    if text.endswith("\n"):
+        lines.pop()
 
-    if not lines or lines[0].lstrip('\ufeff').strip() != '---':
-        raise ValueError("Patch file must start with YAML frontmatter ('---').")
+    display_path = _display_path(path)
+    fm = _parse_frontmatter(lines, display_path)
+    errors = [issue for issue in fm.issues if issue.severity == "ERROR"]
+    if errors or fm.closing_index is None:
+        detail = "; ".join(f"line {issue.line}: {issue.message}" for issue in errors)
+        raise ValueError(detail or "Invalid YAML frontmatter.")
 
-    return _parse_frontmatter_patch(lines)
+    target_filename = fm.metadata["filename"]
+    edit_id = fm.metadata["edit_id"]
+    if target_filename is None or edit_id is None:
+        raise ValueError("Missing 'filename' or 'edit_id' in frontmatter patch file.")
+
+    body_start_idx = fm.closing_index + 1
+    body_lines = lines[body_start_idx:]
+    self_marker_issues = _find_self_marker_issues(
+        display_path, body_lines, body_start_idx, target_filename, edit_id
+    )
+    if self_marker_issues:
+        detail = "; ".join(f"line {issue.line}: {issue.message}" for issue in self_marker_issues)
+        raise ValueError(detail)
+
+    body = "\n".join(body_lines)
+    if not body.strip():
+        return target_filename, edit_id, ""
+
+    return target_filename, edit_id, body.strip("\n") + "\n"
+
+
+def process_file(
+    filepath: Path,
+    edit_id: str,
+    config_content: str,
+    *,
+    dry_run: bool = False,
+    already_created: bool = False,
+) -> ApplyStatus:
+    """
+    Creates filepath with the marker-delimited block if missing, replaces an
+    existing single block in place, or appends a new block at EOF.
+    Returns the outcome status; reports errors to stderr and leaves the file untouched.
+    """
+    try:
+        begin_marker, end_marker = get_markers(filepath, edit_id)
+    except ValueError as e:
+        print(f"- [ERROR] {e}", file=sys.stderr)
+        return "error"
+
+    stripped_content = config_content.strip("\n")
+    if stripped_content.strip():
+        core_block = f"{begin_marker}\n{stripped_content}\n{end_marker}"
+    else:
+        core_block = f"{begin_marker}\n{end_marker}"
+
+    prefix = "[DRY-RUN] " if dry_run else ""
+
+    try:
+        is_symlink = filepath.is_symlink()
+        exists = filepath.exists()
+        is_file = filepath.is_file()
+    except OSError as e:
+        print(f"- [ERROR] Cannot inspect target path {filepath}: {e}", file=sys.stderr)
+        return "error"
+
+    if is_symlink and not exists:
+        print(f"- [ERROR] Target path is a broken symlink: {filepath}", file=sys.stderr)
+        return "error"
+
+    if exists and not is_file:
+        print(f"- [ERROR] Target path is not a regular file: {filepath}", file=sys.stderr)
+        return "error"
+
+    if not exists:
+        if dry_run and already_created:
+            print(f"- {prefix}Appending new block to: {filepath}")
+            return "appended"
+        print(f"- {prefix}Creating new file with block: {filepath}")
+        if dry_run:
+            return "created"
+        try:
+            with filepath.open("w", encoding="utf-8") as f:
+                f.write(f"{core_block}\n")
+        except OSError as e:
+            print(f"- [ERROR] Error writing to file {filepath}: {e}", file=sys.stderr)
+            return "error"
+        return "created"
+
+    try:
+        content = filepath.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"- [ERROR] Error reading file {filepath}: {e}", file=sys.stderr)
+        return "error"
+
+    begin_re = re.compile(rf"^{re.escape(begin_marker)}[ \t]*$", re.MULTILINE)
+    end_re = re.compile(rf"^{re.escape(end_marker)}[ \t]*$", re.MULTILINE)
+    begin_matches = list(begin_re.finditer(content))
+    end_matches = list(end_re.finditer(content))
+
+    if len(begin_matches) != len(end_matches):
+        print(
+            f"- [ERROR] Unmatched markers for '{edit_id}' in {filepath}: "
+            f"found {len(begin_matches)} BEGIN and {len(end_matches)} END marker(s).",
+            file=sys.stderr,
+        )
+        return "error"
+
+    if len(begin_matches) > 1:
+        print(
+            f"- [ERROR] Duplicate markers for '{edit_id}' in {filepath}: "
+            f"found {len(begin_matches)} BEGIN and {len(end_matches)} END markers.",
+            file=sys.stderr,
+        )
+        return "error"
+
+    if len(begin_matches) == 1:
+        begin_match = begin_matches[0]
+        end_match = end_matches[0]
+        if end_match.start() < begin_match.start():
+            print(
+                f"- [ERROR] Malformed markers for '{edit_id}' in {filepath}: "
+                "END marker appears before BEGIN marker.",
+                file=sys.stderr,
+            )
+            return "error"
+        print(f"- {prefix}Updating existing block in: {filepath}")
+        # Slice replacement keeps backslashes in core_block strictly literal.
+        new_content = content[:begin_match.start()] + core_block + content[end_match.end():]
+        status: ApplyStatus = "updated"
+    else:
+        print(f"- {prefix}Appending new block to: {filepath}")
+        if content:
+            if not content.endswith("\n"):
+                sep = "\n\n"
+            elif not content.endswith("\n\n"):
+                sep = "\n"
+            else:
+                sep = ""
+            new_content = f"{content}{sep}{core_block}\n"
+        else:
+            new_content = f"{core_block}\n"
+        status = "appended"
+
+    if not new_content.endswith("\n"):
+        new_content += "\n"
+
+    if dry_run:
+        return status
+
+    try:
+        with filepath.open("w", encoding="utf-8") as f:
+            f.write(new_content)
+    except OSError as e:
+        print(f"- [ERROR] Error writing to file {filepath}: {e}", file=sys.stderr)
+        return "error"
+    return status
 
 
 def apply_parsed_patch(
     target_filename: str,
     edit_id: str,
     config_content: str,
-    search_dir: str,
+    target_dir: Path,
+    *,
     dry_run: bool = False,
-) -> int:
-    """
-    Applies a parsed patch to target_filename directly inside search_dir
-    if it exists. Returns the count of modified files (0 or 1).
-    """
-    filepath = os.path.join(search_dir, target_filename)
-    if os.path.isfile(filepath) and process_file(filepath, edit_id, config_content, dry_run=dry_run):
-        return 1
-    return 0
+    already_created: bool = False,
+) -> ApplyStatus:
+    """Applies a parsed patch to target_filename directly inside target_dir."""
+    if not _is_bare_filename(target_filename):
+        print(
+            f"- [ERROR] Target filename must be a bare filename, not a path: '{target_filename}'.",
+            file=sys.stderr,
+        )
+        return "error"
+    return process_file(
+        target_dir / target_filename,
+        edit_id,
+        config_content,
+        dry_run=dry_run,
+        already_created=already_created,
+    )
 
-def _display_path(filepath: str) -> str:
-    """Returns a concise relative path when inside cwd, otherwise the original path."""
-    abs_path = os.path.abspath(filepath)
-    cwd = os.getcwd()
-    try:
-        rel = os.path.relpath(abs_path, cwd)
-    except ValueError:
-        return filepath
-    return filepath if rel.startswith("..") else rel
+
+# --- Markdown patch linter ---
 
 
 def _lint_soul_sections(
@@ -332,43 +571,24 @@ def _lint_soul_sections(
         ))
 
 
-def lint_md_patch(filepath: str) -> tuple[list[LintIssue], PatchMetadata]:
-    """
-    Validates the format of a YAML-frontmatter Markdown (.md) patch file.
-    Returns (issues, metadata) where metadata is a dict containing parsed
-    'edit_id', 'edit_id_line', and 'filename' (values may be None on error).
-    """
-    display_path = _display_path(filepath)
-    issues: list[LintIssue] = []
-    metadata: PatchMetadata = {"edit_id": None, "edit_id_line": 1, "filename": None}
-
-    basename = os.path.basename(filepath)
-    if not basename.lower().endswith(".md"):
-        issues.append(LintIssue(
-            display_path, 1, "ERROR",
-            f"Expected a .md patch file, got '{basename}'.",
-        ))
-        return issues, metadata
-
-    if not PATCH_MD_NAME_RE.match(basename):
-        issues.append(LintIssue(
-            display_path, 1, "WARN",
-            f"Filename '{basename}' does not follow the 'patch-<type>-<name>.md' convention.",
-        ))
-
+def _read_and_check_raw_patch(
+    path: Path,
+    display_path: str,
+    issues: list[LintIssue],
+) -> list[str] | None:
+    """Reads a patch file, validates encoding/line endings/whitespace, and returns lines."""
     try:
-        with open(filepath, "rb") as f:
-            raw = f.read()
+        raw = path.read_bytes()
     except OSError as e:
         issues.append(LintIssue(display_path, 1, "ERROR", f"Cannot read file: {e}"))
-        return issues, metadata
+        return None
 
     if not raw:
         issues.append(LintIssue(
             display_path, 1, "ERROR",
             "File is empty; expected YAML frontmatter starting with '---'.",
         ))
-        return issues, metadata
+        return None
 
     if raw.startswith(b"\xef\xbb\xbf"):
         issues.append(LintIssue(display_path, 1, "WARN", "File contains a UTF-8 BOM; remove it."))
@@ -381,7 +601,7 @@ def lint_md_patch(filepath: str) -> tuple[list[LintIssue], PatchMetadata]:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as e:
         issues.append(LintIssue(display_path, 1, "ERROR", f"File is not valid UTF-8: {e}"))
-        return issues, metadata
+        return None
 
     text = text.replace("\r\n", "\n").replace("\r", "\n")
 
@@ -406,151 +626,17 @@ def lint_md_patch(filepath: str) -> tuple[list[LintIssue], PatchMetadata]:
         if line != line.rstrip(" \t"):
             issues.append(LintIssue(display_path, idx, "WARN", "Trailing whitespace."))
 
-    # --- Frontmatter validation ---
-    if not lines or lines[0].strip() != "---":
-        issues.append(LintIssue(
-            display_path, 1, "ERROR",
-            "File must start with YAML frontmatter ('---') on line 1.",
-        ))
-        return issues, metadata
+    return lines
 
-    closing_index: int | None = None
-    seen_keys: set[str] = set()
-    edit_id: str | None = None
-    target_filename: str | None = None
 
-    for idx in range(1, len(lines)):
-        line_no = idx + 1
-        stripped = lines[idx].strip()
-        if stripped == "---":
-            closing_index = idx
-            break
-        if not stripped or stripped.startswith("#"):
-            continue
-        if ":" not in stripped:
-            issues.append(LintIssue(
-                display_path, line_no, "ERROR",
-                f"Invalid frontmatter line (expected 'key: value'): {stripped}",
-            ))
-            continue
-
-        key, raw_value = stripped.split(":", 1)
-        key = key.strip()
-        raw_value = raw_value.strip()
-
-        if not key:
-            issues.append(LintIssue(display_path, line_no, "ERROR", "Empty frontmatter key."))
-            continue
-
-        unclosed_quote = False
-        if raw_value and raw_value[0] in ("'", '"') and (
-            len(raw_value) < 2 or raw_value[-1] != raw_value[0]
-        ):
-            issues.append(LintIssue(
-                display_path, line_no, "ERROR",
-                f"Unclosed quote in frontmatter value for '{key}'.",
-            ))
-            unclosed_quote = True
-            value = raw_value
-        else:
-            value = _strip_matching_quotes(raw_value)
-
-        if key in seen_keys:
-            issues.append(LintIssue(
-                display_path, line_no, "ERROR",
-                f"Duplicate frontmatter key '{key}'.",
-            ))
-            continue
-        seen_keys.add(key)
-
-        if key not in ALLOWED_FRONTMATTER_KEYS:
-            issues.append(LintIssue(
-                display_path, line_no, "WARN",
-                f"Unknown frontmatter key '{key}' (expected 'edit_id' or 'filename').",
-            ))
-        elif key == "edit_id":
-            metadata["edit_id_line"] = line_no
-            if unclosed_quote:
-                continue
-            edit_id = value
-            metadata["edit_id"] = value or None
-            if not value:
-                issues.append(LintIssue(display_path, line_no, "ERROR", "Frontmatter 'edit_id' cannot be empty."))
-            elif not EDIT_ID_RE.match(value):
-                issues.append(LintIssue(
-                    display_path, line_no, "ERROR",
-                    f"Invalid edit_id '{value}'; use lowercase letters, digits, hyphens, or underscores.",
-                ))
-        elif key == "filename":
-            if unclosed_quote:
-                continue
-            target_filename = value
-            metadata["filename"] = value or None
-            if not value:
-                issues.append(LintIssue(display_path, line_no, "ERROR", "Frontmatter 'filename' cannot be empty."))
-            elif "/" in value or "\\" in value or value in (".", ".."):
-                issues.append(LintIssue(
-                    display_path, line_no, "ERROR",
-                    f"Frontmatter 'filename' must be a bare filename, not a path: '{value}'.",
-                ))
-
-    if closing_index is None:
-        issues.append(LintIssue(display_path, 1, "ERROR", "Unclosed YAML frontmatter '---' block."))
-        return issues, metadata
-
-    if "edit_id" not in seen_keys:
-        issues.append(LintIssue(display_path, 1, "ERROR", "Missing required frontmatter key 'edit_id'."))
-    if "filename" not in seen_keys:
-        issues.append(LintIssue(display_path, 1, "ERROR", "Missing required frontmatter key 'filename'."))
-
-    if target_filename:
-        for prefix, (expected_name, severity) in PREFIX_EXPECTED_FILENAME.items():
-            if basename.startswith(prefix) and target_filename != expected_name:
-                issues.append(LintIssue(
-                    display_path, 1, severity,
-                    f"File '{basename}' targets '{target_filename}', expected '{expected_name}' for '{prefix}*' patches.",
-                ))
-                break
-
-    # --- Body validation ---
-    body_start_idx = closing_index + 1
-    body_lines = lines[body_start_idx:]
-    # Trim trailing blank lines for body checks (already reported above).
-    while body_lines and body_lines[-1].strip() == "":
-        body_lines.pop()
-
-    if not body_lines:
-        # Empty patch bodies are allowed for intentional placeholder files.
-        issues.sort(key=lambda i: (i.line, 0 if i.severity == "ERROR" else 1))
-        return issues, metadata
-
-    if body_lines[0].strip() != "":
-        issues.append(LintIssue(
-            display_path, body_start_idx + 1, "WARN",
-            "Expected a blank line after closing '---' frontmatter delimiter.",
-        ))
-
-    if edit_id and target_filename:
-        begin_marker, end_marker = get_markers(target_filename, edit_id)
-        for offset, line in enumerate(body_lines):
-            line_no = body_start_idx + 1 + offset
-            for marker in (begin_marker, end_marker):
-                if marker in line:
-                    issues.append(LintIssue(
-                        display_path, line_no, "ERROR",
-                        f"Body must not contain its own block marker '{marker}'.",
-                    ))
-
-    is_soul_target = target_filename == "SOUL.md" or (
-        not target_filename and basename.startswith("patch-soul-")
-    )
-    is_markdown_target = (
-        (target_filename is not None and target_filename.lower().endswith(".md"))
-        or (not target_filename and (basename.startswith("patch-soul-") or basename.startswith("patch-agents-")))
-    )
-
-    if not is_markdown_target:
-        return issues, metadata
+def _lint_markdown_body(
+    display_path: str,
+    body_lines: list[str],
+    body_start_idx: int,
+    is_soul_target: bool,
+    issues: list[LintIssue],
+) -> None:
+    """Validates Markdown headings, fences, lists, and SOUL.md-specific conventions."""
 
     fence_char: str | None = None
     fence_len = 0
@@ -692,43 +778,120 @@ def lint_md_patch(filepath: str) -> tuple[list[LintIssue], PatchMetadata]:
     if is_soul_target:
         _lint_soul_sections(display_path, h2_headings, h2_sections, issues)
 
-    issues.sort(key=lambda i: (i.line, 0 if i.severity == "ERROR" else 1))
-    return issues, metadata
+
+def lint_md_patch(filepath: str | Path) -> tuple[list[LintIssue], PatchMetadata]:
+    """
+    Validates the format of a YAML-frontmatter Markdown (.md) patch file.
+    Returns (issues, metadata) where metadata contains parsed 'edit_id',
+    'edit_id_line', and 'filename' (values may be None on error).
+    """
+    path = Path(filepath)
+    display_path = _display_path(path)
+    issues: list[LintIssue] = []
+    metadata: PatchMetadata = {"edit_id": None, "edit_id_line": 1, "filename": None}
+
+    basename = path.name
+    if not basename.lower().endswith(".md"):
+        issues.append(LintIssue(
+            display_path, 1, "ERROR",
+            f"Expected a .md patch file, got '{basename}'.",
+        ))
+        return _sort_issues(issues), metadata
+
+    if not PATCH_MD_NAME_RE.match(basename):
+        issues.append(LintIssue(
+            display_path, 1, "WARN",
+            f"Filename '{basename}' does not follow the 'patch-<type>-<name>.md' convention.",
+        ))
+
+    lines = _read_and_check_raw_patch(path, display_path, issues)
+    if lines is None:
+        return _sort_issues(issues), metadata
+
+    fm = _parse_frontmatter(lines, display_path)
+    issues.extend(fm.issues)
+    metadata = fm.metadata
+    if fm.closing_index is None:
+        return _sort_issues(issues), metadata
+
+    edit_id = metadata["edit_id"]
+    target_filename = metadata["filename"]
+
+    if target_filename:
+        for prefix, (expected_name, severity) in PREFIX_EXPECTED_FILENAME.items():
+            if basename.startswith(prefix) and target_filename != expected_name:
+                issues.append(LintIssue(
+                    display_path, 1, severity,
+                    f"File '{basename}' targets '{target_filename}', expected '{expected_name}' for '{prefix}*' patches.",
+                ))
+                break
+
+    body_start_idx = fm.closing_index + 1
+    body_lines = lines[body_start_idx:]
+    # Trim trailing blank lines for body checks (already reported above).
+    while body_lines and body_lines[-1].strip() == "":
+        body_lines.pop()
+
+    if not body_lines:
+        # Empty patch bodies are allowed for intentional placeholder files.
+        return _sort_issues(issues), metadata
+
+    if body_lines[0].strip() != "":
+        issues.append(LintIssue(
+            display_path, body_start_idx + 1, "WARN",
+            "Expected a blank line after closing '---' frontmatter delimiter.",
+        ))
+
+    if edit_id and target_filename and _is_bare_filename(target_filename):
+        issues.extend(_find_self_marker_issues(
+            display_path, body_lines, body_start_idx, target_filename, edit_id
+        ))
+
+    is_soul_target = target_filename == "SOUL.md" or (
+        not target_filename and basename.startswith("patch-soul-")
+    )
+    is_markdown_target = (
+        (target_filename is not None and target_filename.lower().endswith(".md"))
+        or (not target_filename and (basename.startswith("patch-soul-") or basename.startswith("patch-agents-")))
+    )
+
+    if is_markdown_target:
+        _lint_markdown_body(display_path, body_lines, body_start_idx, is_soul_target, issues)
+
+    return _sort_issues(issues), metadata
 
 
-def _collect_md_patch_files(paths: list[str]) -> tuple[list[str], list[LintIssue]]:
+def _collect_md_patch_files(paths: Sequence[str | Path]) -> tuple[list[Path], list[LintIssue]]:
     """Expands file and directory paths into a deduplicated list of .md patch files."""
-    if not paths:
-        paths = [os.path.dirname(os.path.abspath(__file__))]
+    search_paths: list[Path] = (
+        [Path(p) for p in paths] if paths else [Path(__file__).resolve().parent]
+    )
 
-    collected: list[str] = []
-    seen: set[str] = set()
+    collected: list[Path] = []
+    seen: set[Path] = set()
     missing_errors: list[LintIssue] = []
 
-    for raw_path in paths:
-        if os.path.isfile(raw_path):
-            abs_path = os.path.abspath(raw_path)
-            if abs_path not in seen:
-                seen.add(abs_path)
+    for raw_path in search_paths:
+        if raw_path.is_file():
+            resolved = raw_path.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
                 collected.append(raw_path)
-        elif os.path.isdir(raw_path):
-            for name in sorted(os.listdir(raw_path)):
-                if name.startswith("patch-") and name.endswith(".md"):
-                    full = os.path.join(raw_path, name)
-                    if not os.path.isfile(full):
-                        continue
-                    abs_path = os.path.abspath(full)
-                    if abs_path not in seen:
-                        seen.add(abs_path)
-                        collected.append(full)
+        elif raw_path.is_dir():
+            for entry in sorted(raw_path.iterdir(), key=lambda p: p.name):
+                if entry.name.startswith("patch-") and entry.name.endswith(".md") and entry.is_file():
+                    resolved = entry.resolve()
+                    if resolved not in seen:
+                        seen.add(resolved)
+                        collected.append(entry)
         else:
-            missing_errors.append(LintIssue(raw_path, 1, "ERROR", f"Path not found: {raw_path}"))
+            missing_errors.append(LintIssue(str(raw_path), 1, "ERROR", f"Path not found: {raw_path}"))
 
     return collected, missing_errors
 
 
-def run_lint(paths: list[str]) -> int:
-    """Lints Markdown patch files, prints diagnostics, and returns an exit code."""
+def run_lint(paths: Sequence[str | Path]) -> int:
+    """Lints Markdown patch files, prints diagnostics to stdout, and returns an exit code."""
     files, all_issues = _collect_md_patch_files(paths)
 
     if not files and not all_issues:
@@ -738,7 +901,6 @@ def run_lint(paths: list[str]) -> int:
     seen_ids: dict[tuple[str, str], str] = {}  # (filename, edit_id) -> display_path
     for filepath in files:
         issues, metadata = lint_md_patch(filepath)
-        all_issues.extend(issues)
 
         edit_id = metadata["edit_id"]
         target_filename = metadata["filename"]
@@ -746,12 +908,15 @@ def run_lint(paths: list[str]) -> int:
             key = (target_filename, edit_id)
             display_path = _display_path(filepath)
             if key in seen_ids:
-                all_issues.append(LintIssue(
+                issues.append(LintIssue(
                     display_path, metadata["edit_id_line"], "WARN",
                     f"Duplicate edit_id '{edit_id}' for '{target_filename}' (also in '{seen_ids[key]}').",
                 ))
+                issues = _sort_issues(issues)
             else:
                 seen_ids[key] = display_path
+
+        all_issues.extend(issues)
 
     for issue in all_issues:
         print(issue.format())
@@ -762,50 +927,11 @@ def run_lint(paths: list[str]) -> int:
     return 1 if error_count else 0
 
 
-def run_single_patch(input_config_path: str, search_dir: str, dry_run: bool = False) -> int:
-    """Applies a single patch file to a target directory and returns an exit code."""
-    if not os.path.isfile(input_config_path):
-        print(f"Error: Input configuration file not found: {input_config_path}", file=sys.stderr)
-        return 1
-
-    if not os.path.isdir(search_dir):
-        print(f"Error: Search directory not found: {search_dir}", file=sys.stderr)
-        return 1
-
-    try:
-        target_filename, edit_id, config_content = parse_patch_file(input_config_path)
-    except Exception as e:
-        print(f"Error parsing input file: {e}", file=sys.stderr)
-        return 1
-
-    print(f"Target filename: {target_filename}")
-    print(f"Edit ID: {edit_id}")
-    print(f"Starting search in: {search_dir}")
-
-    files_modified = apply_parsed_patch(
-        target_filename, edit_id, config_content, search_dir, dry_run=dry_run
-    )
-
-    print(f"Process complete. Modified {files_modified} file(s).")
-    print()
-    return 0
-
-
 # --- Manifest loading, validation, and execution ---
 
 
 def _load_toml(path: Path) -> dict[str, object]:
-    """Loads a TOML file, importing tomllib (or tomli on Python < 3.11) lazily."""
-    if sys.version_info >= (3, 11):
-        import tomllib
-    else:
-        try:
-            import tomli as tomllib  # pyright: ignore[reportMissingImports]
-        except ModuleNotFoundError as e:
-            raise ValueError(
-                "Python 3.11+ (stdlib 'tomllib') or 'tomli' is required to parse manifest.toml."
-            ) from e
-
+    """Loads a TOML file using stdlib tomllib."""
     with path.open("rb") as f:
         data: dict[str, object] = tomllib.load(f)
     return data
@@ -846,6 +972,15 @@ def _as_optional_str_list(value: object, context: str) -> list[str]:
     return _as_str_list(value, context)
 
 
+def _validate_patch_filenames(patches: list[str], context: str) -> list[str]:
+    for patch_file in patches:
+        if not _is_bare_filename(patch_file):
+            raise ValueError(
+                f"{context}: patch entry '{patch_file}' must be a bare filename, not a path."
+            )
+    return patches
+
+
 def _parse_target_key(key: str) -> tuple[str, str | None]:
     parts = key.split("/")
     if len(parts) == 1:
@@ -873,7 +1008,7 @@ def load_manifest(manifest_path: Path) -> Manifest:
 
     try:
         data = _load_toml(manifest_path)
-    except Exception as e:
+    except (OSError, tomllib.TOMLDecodeError) as e:
         raise ValueError(f"Failed to read manifest '{manifest_path}': {e}") from e
 
     _check_unknown_keys(data, ALLOWED_TOP_KEYS, "manifest")
@@ -894,11 +1029,21 @@ def load_manifest(manifest_path: Path) -> Manifest:
         docker_cmd = _as_str_list(raw_docker_cmd, "[docker].command")
         if not docker_cmd:
             raise ValueError("[docker].command must be a non-empty list of strings.")
-    default_cli = raw_docker.get("default_cli", "hermes")
-    if not isinstance(default_cli, str) or not default_cli:
+    raw_default_cli = raw_docker.get("default_cli", "hermes")
+    if not isinstance(raw_default_cli, str) or not raw_default_cli.strip():
         raise ValueError("[docker].default_cli must be a non-empty string.")
+    default_cli = raw_default_cli.strip()
     raw_backends = _as_optional_table(raw_docker.get("web_backends"), "[docker.web_backends]")
-    web_backends = {k: str(v) for k, v in raw_backends.items()}
+    web_backends: dict[str, str] = {}
+    for key, value in raw_backends.items():
+        if not key.strip() or key != key.strip():
+            raise ValueError(
+                f"[docker.web_backends]: invalid key {key!r}; "
+                "must be a non-empty string without surrounding whitespace."
+            )
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"[docker.web_backends].{key} must be a non-empty string.")
+        web_backends[key] = value.strip()
     docker_cfg = DockerConfig(
         command=docker_cmd,
         default_cli=default_cli,
@@ -908,7 +1053,10 @@ def load_manifest(manifest_path: Path) -> Manifest:
     # Parse [defaults]
     raw_defaults = _as_optional_table(data.get("defaults"), "[defaults]")
     _check_unknown_keys(raw_defaults, ALLOWED_DEFAULTS_KEYS, "[defaults]")
-    default_patches = _as_optional_str_list(raw_defaults.get("all"), "[defaults].all")
+    default_patches = _validate_patch_filenames(
+        _as_optional_str_list(raw_defaults.get("all"), "[defaults].all"),
+        "[defaults].all",
+    )
 
     # Parse [targets]
     raw_targets = _as_optional_table(data.get("targets"), "[targets]")
@@ -918,7 +1066,11 @@ def load_manifest(manifest_path: Path) -> Manifest:
     targets: list[Target] = []
     for target_key, raw_patches in raw_targets.items():
         instance, profile = _parse_target_key(target_key)
-        target_patches = _as_str_list(raw_patches, f'[targets."{target_key}"]')
+        target_context = f'[targets."{target_key}"]'
+        target_patches = _validate_patch_filenames(
+            _as_str_list(raw_patches, target_context),
+            target_context,
+        )
         container = f"hermes-{instance}"
         if profile is None:
             rel_target = Path(f"hermes-{instance}")
@@ -950,34 +1102,34 @@ def load_manifest(manifest_path: Path) -> Manifest:
 
 
 def filter_targets(targets: list[Target], only_filters: list[str] | None) -> list[Target]:
-    if not only_filters:
+    """Filters targets to exact matches against --only selectors (comma-separated or repeated)."""
+    if only_filters is None:
         return targets
 
     selectors: list[str] = []
     for raw in only_filters:
         for item in raw.split(","):
-            item = item.strip().strip("/")
-            if not item:
-                continue
-            if item.startswith("hermes-"):
-                item = item[len("hermes-"):]
-            selectors.append(item)
+            stripped = item.strip()
+            if stripped:
+                selectors.append(stripped)
 
     if not selectors:
-        return targets
+        raise ValueError("--only requires at least one non-empty target name.")
 
+    targets_by_name = {target.name: target for target in targets}
     matched: list[Target] = []
+    seen: set[str] = set()
     unmatched: list[str] = []
 
     for selector in selectors:
-        found = False
-        for target in targets:
-            if target.name == selector or target.instance == selector:
-                found = True
-                if target not in matched:
-                    matched.append(target)
-        if not found:
-            unmatched.append(selector)
+        target = targets_by_name.get(selector)
+        if target is None:
+            if selector not in unmatched:
+                unmatched.append(selector)
+            continue
+        if selector not in seen:
+            seen.add(selector)
+            matched.append(target)
 
     if unmatched:
         valid = ", ".join(t.name for t in targets)
@@ -988,9 +1140,22 @@ def filter_targets(targets: list[Target], only_filters: list[str] | None) -> lis
     return matched
 
 
-def validate_manifest(manifest: Manifest, targets: list[Target]) -> int:
-    errors = 0
+def _check_target_patches(
+    manifest: Manifest,
+    targets: list[Target],
+    *,
+    stream: TextIO,
+    report_parse_errors: bool = True,
+) -> tuple[dict[str, tuple[str, str, str]], set[str], int, int]:
+    """
+    Validates that every patch referenced by targets exists, parses cleanly, and
+    does not duplicate (filename, edit_id) within the same target.
+
+    Returns (parsed_cache, referenced_files, manifest_errors, invalid_patch_count).
+    """
+    manifest_errors = 0
     parsed_cache: dict[str, tuple[str, str, str]] = {}
+    failed_patches: set[str] = set()
     referenced_files: set[str] = set()
 
     for target in targets:
@@ -999,16 +1164,20 @@ def validate_manifest(manifest: Manifest, targets: list[Target]) -> int:
             referenced_files.add(patch_file)
             patch_path = manifest.manifest_dir / patch_file
             if not patch_path.is_file():
-                print(f"[ERROR] {target.name}: missing patch '{patch_file}'", file=sys.stderr)
-                errors += 1
+                print(f"[ERROR] {target.name}: missing patch '{patch_file}'", file=stream)
+                manifest_errors += 1
+                continue
+
+            if patch_file in failed_patches:
                 continue
 
             if patch_file not in parsed_cache:
                 try:
-                    parsed_cache[patch_file] = parse_patch_file(str(patch_path))
-                except Exception as e:
-                    print(f"[ERROR] {target.name}: invalid patch '{patch_file}': {e}", file=sys.stderr)
-                    errors += 1
+                    parsed_cache[patch_file] = parse_patch_file(patch_path)
+                except (OSError, UnicodeDecodeError, ValueError) as e:
+                    failed_patches.add(patch_file)
+                    if report_parse_errors:
+                        print(f"[ERROR] invalid patch '{patch_file}': {e}", file=stream)
                     continue
 
             target_filename, edit_id, _ = parsed_cache[patch_file]
@@ -1017,36 +1186,77 @@ def validate_manifest(manifest: Manifest, targets: list[Target]) -> int:
                 print(
                     f"[ERROR] {target.name}: duplicate block ({target_filename}, {edit_id}) "
                     f"from '{seen_blocks[block_key]}' and '{patch_file}'",
-                    file=sys.stderr,
+                    file=stream,
                 )
-                errors += 1
+                manifest_errors += 1
             else:
                 seen_blocks[block_key] = patch_file
 
-    print(
-        f"Validated {len(targets)} target(s) and {len(parsed_cache)} patch file(s) "
-        f"({errors} error(s))."
+    return parsed_cache, referenced_files, manifest_errors, len(failed_patches)
+
+
+def validate_manifest(
+    manifest: Manifest,
+    targets: list[Target],
+    *,
+    show_unreferenced: bool = True,
+    report_parse_errors: bool = True,
+) -> int:
+    """Validates manifest patch references, parsing, and per-target block uniqueness."""
+    parsed_cache, referenced_files, manifest_errors, invalid_patches = _check_target_patches(
+        manifest,
+        targets,
+        stream=sys.stdout,
+        report_parse_errors=report_parse_errors,
     )
 
-    all_patch_files = {p.name for p in manifest.manifest_dir.glob("patch-*.md")}
-    unreferenced = sorted(all_patch_files - referenced_files)
-    if unreferenced:
-        print(f"Unreferenced patch-*.md files ({len(unreferenced)}): {', '.join(unreferenced)}")
-
-    legacy_txt_files = sorted(p.name for p in manifest.manifest_dir.glob("patch-*.txt"))
-    if legacy_txt_files:
+    total_errors = manifest_errors + invalid_patches
+    if invalid_patches and not report_parse_errors:
         print(
-            f"Legacy patch-*.txt files found ({len(legacy_txt_files)}); "
-            f"migrate to .md with YAML frontmatter: {', '.join(legacy_txt_files)}"
+            f"Validated {len(targets)} target(s) and {len(parsed_cache)} valid patch file(s) "
+            f"({manifest_errors} manifest error(s), {invalid_patches} invalid patch file(s) "
+            "— see lint output below)."
+        )
+    else:
+        print(
+            f"Validated {len(targets)} target(s) and {len(parsed_cache)} patch file(s) "
+            f"({total_errors} error(s))."
         )
 
-    return 1 if errors else 0
+    if show_unreferenced:
+        all_patch_files = {
+            p.name for p in manifest.manifest_dir.glob("patch-*.md") if p.is_file()
+        }
+        unreferenced = sorted(all_patch_files - referenced_files)
+        if unreferenced:
+            print(f"Unreferenced patch-*.md files ({len(unreferenced)}): {', '.join(unreferenced)}")
+
+    return 1 if total_errors else 0
 
 
 def apply_patches(manifest: Manifest, targets: list[Target], dry_run: bool = False) -> int:
-    parsed_cache: dict[str, tuple[str, str, str]] = {}
+    """Pre-validates selected targets' patches, then applies them to each target directory."""
+    if not manifest.base_dir.is_dir():
+        print(f"[ERROR] Base directory not found: {manifest.base_dir}", file=sys.stderr)
+        return 1
+
+    parsed_cache, _, manifest_errors, invalid_patches = _check_target_patches(
+        manifest,
+        targets,
+        stream=sys.stderr,
+        report_parse_errors=True,
+    )
+    if manifest_errors or invalid_patches:
+        total_errors = manifest_errors + invalid_patches
+        print(
+            f"[ERROR] Aborting before modifying any files ({total_errors} validation error(s)).",
+            file=sys.stderr,
+        )
+        return 1
+
     patches_run = 0
-    files_modified = 0
+    created_files: set[Path] = set()
+    modified_files: set[Path] = set()
     skipped_dirs = 0
     errors = 0
 
@@ -1059,38 +1269,32 @@ def apply_patches(manifest: Manifest, targets: list[Target], dry_run: bool = Fal
             continue
 
         for patch_file in target.patches:
-            patch_path = manifest.manifest_dir / patch_file
-            if not patch_path.is_file():
-                print(f"- [ERROR] Patch not found: {patch_file}", file=sys.stderr)
-                errors += 1
-                continue
-
-            if patch_file not in parsed_cache:
-                try:
-                    parsed_cache[patch_file] = parse_patch_file(str(patch_path))
-                except Exception as e:
-                    print(f"- [ERROR] Failed to parse '{patch_file}': {e}", file=sys.stderr)
-                    errors += 1
-                    continue
-
             target_filename, edit_id, config_content = parsed_cache[patch_file]
+            target_path = target.directory / target_filename
             print(f"Patch: {patch_file} -> {target_filename} ({edit_id})")
-            modified = apply_parsed_patch(
+            status = apply_parsed_patch(
                 target_filename,
                 edit_id,
                 config_content,
-                str(target.directory),
+                target.directory,
                 dry_run=dry_run,
+                already_created=target_path in created_files,
             )
+            if status == "error":
+                errors += 1
+                continue
             patches_run += 1
-            files_modified += modified
+            if status == "created":
+                created_files.add(target_path)
+            elif target_path not in created_files:
+                modified_files.add(target_path)
         print()
 
     prefix = "[DRY-RUN] " if dry_run else ""
     print(
         f"{prefix}Patch summary: {patches_run} patch step(s) executed, "
-        f"{files_modified} file(s) modified, {skipped_dirs} missing dir(s) skipped, "
-        f"{errors} error(s)."
+        f"{len(created_files)} file(s) created, {len(modified_files)} file(s) modified, "
+        f"{skipped_dirs} missing dir(s) skipped, {errors} error(s)."
     )
     return 1 if errors else 0
 
@@ -1109,8 +1313,8 @@ def _run_docker_commands(commands: list[tuple[str, list[str]]], dry_run: bool = 
         print(f"[{label}] $ {rendered}")
         try:
             result = subprocess.run(cmd, check=False)
-        except FileNotFoundError:
-            print(f"[ERROR] Command not found: '{cmd[0]}'", file=sys.stderr)
+        except OSError as e:
+            print(f"[ERROR] Failed to execute '{cmd[0]}': {e}", file=sys.stderr)
             return 1
 
         if result.returncode != 0:
@@ -1155,59 +1359,52 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description=(
-            "Apply Hermes Agent configuration patches (from manifest.toml or a single\n"
-            "patch file), run Docker maintenance commands, or validate manifests and\n"
-            "Markdown patch files. Running with no arguments displays this help and\n"
-            "executes nothing.\n"
+            "Apply Hermes Agent configuration patches from manifest.toml, run Docker\n"
+            "maintenance commands, or validate manifests and Markdown patch files.\n"
+            "Running with no arguments displays this help and executes nothing.\n"
             "\n"
             "Examples:\n"
-            "  Manifest mode (requires an explicit action flag):\n"
-            "    python3 %(prog)s --apply-patches                              # Apply all manifest patches\n"
-            "    python3 %(prog)s --apply-patches --dry-run                    # Preview patch changes\n"
-            "    python3 %(prog)s --apply-patches --only samantha              # One instance and its profiles\n"
-            "    python3 %(prog)s --apply-patches --only samantha,gasbuddy     # Multiple instances\n"
-            "    python3 %(prog)s --apply-patches --only school/prof-socrates  # Single profile only\n"
-            "    python3 %(prog)s --apply-patches --manifest custom.toml       # Use a custom manifest file\n"
+            "  Manifest patching (requires an explicit action flag):\n"
+            "    python3 %(prog)s --apply-patches                                      # Apply all manifest patches\n"
+            "    python3 %(prog)s --apply-patches --dry-run                            # Preview patch changes\n"
+            "    python3 %(prog)s --apply-patches --only samantha                      # Single target (exact match)\n"
+            "    python3 %(prog)s --apply-patches --only samantha,samantha/librarian   # Multiple explicit targets\n"
+            "    python3 %(prog)s --apply-patches --only school/prof-socrates          # Single profile only\n"
+            "    python3 %(prog)s --apply-patches --manifest custom.toml               # Use a custom manifest file\n"
             "\n"
             "  Docker maintenance (runs 'docker exec' on running containers):\n"
-            "    python3 %(prog)s --update-skills                              # Update skills for all targets\n"
-            "    python3 %(prog)s --set-web-backends                           # Set web search/extract backends\n"
-            "    python3 %(prog)s --apply-patches --update-skills              # Patches and skills together\n"
-            "    python3 %(prog)s --all                                        # Patches, skills, and backends\n"
-            "    python3 %(prog)s --all --only samantha --dry-run              # Preview all for one instance\n"
+            "    python3 %(prog)s --update-skills                                      # Update skills for all targets\n"
+            "    python3 %(prog)s --set-web-backends                                   # Set web search/extract backends\n"
+            "    python3 %(prog)s --apply-patches --update-skills                      # Patches, then skills\n"
+            "    python3 %(prog)s --all                                                # Patches, skills, and backends\n"
+            "    python3 %(prog)s --all --only samantha --dry-run                      # Preview all for one target\n"
             "\n"
             "  Validation mode (manifest checks and Markdown patch linting):\n"
-            "    python3 %(prog)s --validate                                   # Validate manifest and all patches\n"
-            "    python3 %(prog)s --validate --only samantha                   # Validate one instance's patches\n"
-            "    python3 %(prog)s --validate patch-soul-samantha.md            # Lint a single patch file\n"
-            "    python3 %(prog)s --validate patch-soul-*.md                   # Lint multiple patch files\n"
-            "\n"
-            "  Single-patch mode:\n"
-            "    python3 %(prog)s patch-env-searxng.md ../hermes-school\n"
-            "    python3 %(prog)s --dry-run patch-soul-samantha.md ../hermes-samantha"
+            "    python3 %(prog)s --validate                                           # Validate manifest and all patches\n"
+            "    python3 %(prog)s --validate --only samantha                           # Validate one target's patches\n"
+            "    python3 %(prog)s --validate patch-soul-samantha.md                    # Lint a single patch file\n"
+            "    python3 %(prog)s --validate patch-soul-*.md                           # Lint multiple patch files"
         ),
         usage=(
             "%(prog)s [--manifest PATH] [--apply-patches] [--update-skills]\n"
             "                        [--set-web-backends] [--all] [--only TARGET]\n"
             "                        [--dry-run]\n"
             "       %(prog)s --validate [--manifest PATH] [--only TARGET]\n"
-            "       %(prog)s --validate <path> [path ...]\n"
-            "       %(prog)s [--dry-run] <patch-file> <target-dir>"
+            "       %(prog)s --validate <path> [path ...]"
         ),
         epilog=(
-            "Manifest mode requires an explicit action flag (--apply-patches,\n"
-            "--update-skills, --set-web-backends, --all, or --validate). Conflicting\n"
-            "mode flags (for example --validate with --all, or single-patch arguments\n"
-            "with --only) exit with an error."
+            "An explicit action flag is required (--apply-patches, --update-skills,\n"
+            "--set-web-backends, --all, or --validate). Combined actions stop after\n"
+            "the first failing stage (patches -> skills -> web backends). Positional\n"
+            "paths are only accepted with --validate."
         ),
     )
     parser.add_argument(
         "paths",
         nargs="*",
         help=(
-            "In single-patch mode: <patch-file> <target-dir>. "
-            "In --validate mode: optional .md patch file(s) or directory/directories "
-            "to lint directly (omit to validate the manifest and all patch-*.md files)."
+            "With --validate only: optional .md patch file(s) or directory/directories "
+            "to lint directly (omit to validate the manifest and all patch files)."
         ),
     )
 
@@ -1236,16 +1433,22 @@ def build_parser() -> argparse.ArgumentParser:
     manifest_group.add_argument(
         "--all",
         action="store_true",
-        help="Run --apply-patches, --update-skills, and --set-web-backends.",
+        help="Run --apply-patches, --update-skills, and --set-web-backends (stops on first failing stage).",
     )
     manifest_group.add_argument(
         "--only",
         action="append",
         metavar="TARGET",
         help=(
-            "Limit manifest operations to specific instance(s) or profile(s), e.g. "
-            "--only samantha or --only school/prof-socrates (repeatable or comma-separated)."
+            "Limit manifest operations to exact [targets] key(s), e.g. "
+            "--only samantha or --only samantha,samantha/librarian "
+            "(repeatable or comma-separated; no implicit profile expansion)."
         ),
+    )
+    manifest_group.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview patch operations and docker commands without modifying files or executing Docker.",
     )
 
     validation_group = parser.add_argument_group("validation options")
@@ -1253,16 +1456,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--validate",
         action="store_true",
         help=(
-            "Validate manifest.toml and lint patch-*.md files without making changes. "
+            "Validate manifest.toml and lint patch files without making changes. "
             "When given file or directory paths, lint only those .md patch files."
         ),
-    )
-
-    shared_group = parser.add_argument_group("shared options")
-    shared_group.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Preview patch operations and docker commands without modifying files or executing Docker.",
     )
     return parser
 
@@ -1288,12 +1484,6 @@ def main(argv: list[str] | None = None) -> int:
     do_skills = all_flag or skills_flag
     do_backends = all_flag or backends_flag
     has_action_flag = do_patches or do_skills or do_backends
-    has_manifest_flag = any((
-        manifest_arg is not None,
-        only_arg is not None,
-        validate_flag,
-        has_action_flag,
-    ))
 
     if validate_flag:
         if has_action_flag or dry_run_flag:
@@ -1302,13 +1492,8 @@ def main(argv: list[str] | None = None) -> int:
             if manifest_arg is not None or only_arg is not None:
                 parser.error("--validate with path arguments cannot be combined with --manifest or --only.")
             return run_lint(paths)
-
-    if paths:
-        if has_manifest_flag:
-            parser.error("single-patch mode cannot be combined with manifest options.")
-        if len(paths) != 2:
-            parser.error("single-patch mode requires exactly 2 arguments: <patch-file> <target-dir>")
-        return run_single_patch(paths[0], paths[1], dry_run=dry_run_flag)
+    elif paths:
+        parser.error("positional path arguments are only allowed with --validate.")
 
     if not (validate_flag or has_action_flag):
         parser.error(
@@ -1331,34 +1516,51 @@ def main(argv: list[str] | None = None) -> int:
 
     if validate_flag:
         print("=== Validating manifest ===")
-        manifest_rc = validate_manifest(manifest, targets)
+        manifest_rc = validate_manifest(
+            manifest,
+            targets,
+            show_unreferenced=only_arg is None,
+            report_parse_errors=False,
+        )
         print()
         print("=== Linting patch files ===")
-        if only_arg is not None:
-            lint_paths = sorted({
-                str(manifest.manifest_dir / p)
-                for t in targets
-                for p in t.patches
-                if (manifest.manifest_dir / p).is_file()
-            })
-            if lint_paths:
-                lint_rc = run_lint(lint_paths)
-            else:
-                print("No referenced patch files to lint.")
-                lint_rc = 0
+        lint_candidates: dict[Path, Path] = {}
+        if only_arg is None:
+            for p in sorted(manifest.manifest_dir.glob("patch-*.md"), key=lambda item: item.name):
+                if p.is_file():
+                    lint_candidates[p.resolve()] = p
+        for target in targets:
+            for patch_file in target.patches:
+                p = manifest.manifest_dir / patch_file
+                if p.is_file():
+                    resolved = p.resolve()
+                    if resolved not in lint_candidates:
+                        lint_candidates[resolved] = p
+        lint_paths = sorted(lint_candidates.values(), key=lambda item: item.name)
+        if lint_paths:
+            lint_rc = run_lint(lint_paths)
         else:
-            lint_rc = run_lint([str(manifest.manifest_dir)])
+            if only_arg is not None:
+                print("No referenced patch files to lint.")
+            else:
+                print("No patch-*.md files found to lint.")
+            lint_rc = 0
         return manifest_rc | lint_rc
 
-    exit_code = 0
     if do_patches:
-        exit_code |= apply_patches(manifest, targets, dry_run=dry_run_flag)
+        rc = apply_patches(manifest, targets, dry_run=dry_run_flag)
+        if rc != 0:
+            return rc
     if do_skills:
-        exit_code |= run_update_skills(manifest, targets, dry_run=dry_run_flag)
+        rc = run_update_skills(manifest, targets, dry_run=dry_run_flag)
+        if rc != 0:
+            return rc
     if do_backends:
-        exit_code |= run_set_web_backends(manifest, targets, dry_run=dry_run_flag)
+        rc = run_set_web_backends(manifest, targets, dry_run=dry_run_flag)
+        if rc != 0:
+            return rc
 
-    return exit_code
+    return 0
 
 
 if __name__ == "__main__":
