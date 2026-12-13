@@ -21,7 +21,7 @@ Across all skills in this repository, the following design principles and conven
 * **[health-records](./health-records/)**: Management of the health record for family members: clinical picture, medical history, reports, medication reconciliation, and follow-ups.
 * **[manage-projects](./manage-projects/)**: Use this skill when the user asks to list active projects, create a new project, archive an existing project, or append ideas, tasks, or updates to a project.
 * **[news-report-pavia](./news-report-pavia/)**: Generates a structured daily report in Italian about Pavia city and its province using specific sources.
-* **[personal-audio-diary](./personal-audio-diary/)**: Use when processing, correcting, and formatting voice note transcriptions for user's personal diary. Helps handle raw transcription errors, structure monthly log entries, and maintain durable facts.
+* **[personal-audio-diary](./personal-audio-diary/)**: Use when processing, correcting, and formatting entries for the user's personal diary from either plain text messages or voice notes (including Hermes STT transcriptions), especially when triggered by phrases like 'Aggiungi al mio diario', 'Segna nel diario', 'Nota per il diario', or 'Add to my diary'. Handles optional STT transcription errors, structures monthly log entries, and maintains durable facts.
 * **[youtube-creators-summary](./youtube-creators-summary/)**: Use this skill when the user asks to generate a daily intelligence report of new YouTube videos from a specific list of technical and financial creators.
 
 ## Installation
