@@ -46,14 +46,14 @@ patches = [
   { file = "patch-env-google_vertex_credentials-school.txt", recursive = true },
   "patch-env-brain_links.txt",
   "patch-env-brain_projects.txt",
-  "patch-soul-measuretwice.txt",
+  "patch-soul-measuretwice.md",
   "patch-agents-instructionsinenglish.txt",
 ]
 
 [instances.edulogia.profiles.librarian]
 dir = "../hermes-edulogia/profiles/librarian"
 patches = [
-  "patch-soul-replyinitalian.txt",
+  "patch-soul-replyinitalian.md",
 ]
 
 # ------------------------------------------------------------------------------
@@ -64,7 +64,7 @@ container = "hermes-gasbuddy"
 groups = ["web_tools", "brain_base", "discord_local"]
 patches = [
   { file = "patch-env-google_vertex_credentials-gasbuddy.txt", recursive = true },
-  "patch-soul-replyinitalian.txt",
+  "patch-soul-replyinitalian.md",
   "patch-agents-instructionsinenglish.txt",
 ]
 
@@ -77,7 +77,7 @@ groups = ["web_tools", "brain_base", "discord_local"]
 patches = [
   { file = "patch-env-google_vertex_credentials-newsreporter.txt", recursive = true },
   "patch-env-brain_eventsdb.txt",
-  { file = "patch-soul-measuretwice.txt", recursive = true },
+  { file = "patch-soul-measuretwice.md", recursive = true },
 ]
 
 # ------------------------------------------------------------------------------
@@ -88,7 +88,7 @@ container = "hermes-samantha"
 groups = ["web_tools", "brain_base", "discord_local_recursive"]
 patches = [
   { file = "patch-env-google_vertex_credentials-samantha.txt", recursive = true },
-  { file = "patch-soul-measuretwice.txt", recursive = true },
+  { file = "patch-soul-measuretwice.md", recursive = true },
   "patch-agents-instructionsinenglish.txt",
 ]
 
@@ -117,7 +117,7 @@ container = "hermes-school"
 groups = ["web_tools", "brain_base"]
 patches = [
   { file = "patch-env-google_vertex_credentials-school.txt", recursive = true },
-  { file = "patch-soul-measuretwice.txt", recursive = true },
+  { file = "patch-soul-measuretwice.md", recursive = true },
 ]
 
 [instances.school.profiles.prof-socrates]
@@ -125,7 +125,7 @@ dir = "../hermes-school/profiles/prof-socrates"
 groups = ["brain_base", "discord_local"]
 patches = [
   "patch-agents-professor.txt",
-  "patch-soul-replyinitalian.txt",
+  "patch-soul-replyinitalian.md",
   "patch-agents-instructionsinenglish.txt",
 ]
 
@@ -139,7 +139,7 @@ patches = [
   { file = "patch-env-google_vertex_credentials-yellowfamily.txt", recursive = true },
   "patch-env-brain_healthrecords.txt",
   "patch-env-brain_todosdb.txt",
-  { file = "patch-soul-measuretwice.txt", recursive = true },
-  "patch-soul-replyinitalian.txt",
+  { file = "patch-soul-measuretwice.md", recursive = true },
+  "patch-soul-replyinitalian.md",
   "patch-agents-instructionsinenglish.txt",
 ]

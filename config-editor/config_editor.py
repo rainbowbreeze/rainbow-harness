@@ -82,18 +82,70 @@ def process_file(filepath, edit_id, config_content, dry_run=False):
         return False
 
 
+def _strip_matching_quotes(value):
+    """Removes a single pair of matching surrounding single or double quotes."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        return value[1:-1]
+    return value
+
+
+def _parse_frontmatter_patch(lines):
+    """
+    Parses a patch file using YAML-style frontmatter:
+        ---
+        edit_id: <id>
+        filename: <target>
+        ---
+        <raw payload until EOF>
+    """
+    target_filename = None
+    edit_id = None
+    closing_index = None
+
+    for idx in range(1, len(lines)):
+        stripped = lines[idx].strip()
+        if stripped == '---':
+            closing_index = idx
+            break
+        if not stripped or stripped.startswith('#'):
+            continue
+        if ':' not in stripped:
+            raise ValueError(f"Invalid frontmatter line (expected 'key: value'): {stripped}")
+        key, raw_value = stripped.split(':', 1)
+        key = key.strip()
+        value = _strip_matching_quotes(raw_value.strip())
+        if key == 'filename':
+            target_filename = value
+        elif key == 'edit_id':
+            edit_id = value
+
+    if closing_index is None:
+        raise ValueError("Unclosed YAML frontmatter '---' block in input file.")
+
+    body = "".join(lines[closing_index + 1:])
+    if not target_filename or not edit_id or not body.strip():
+        raise ValueError("Missing 'filename', 'edit_id', or body content in frontmatter patch file.")
+
+    return target_filename, edit_id, body.strip('\n') + '\n'
+
+
 def parse_patch_file(input_config_path):
     """
     Parses a patch file and returns (target_filename, edit_id, config_content).
+    Supports both YAML-frontmatter Markdown patches (starting with '---') and
+    the legacy 'key = value' + triple-backtick format.
     Raises ValueError if required fields or payload block are missing.
     """
+    with open(input_config_path, 'r', encoding='utf-8') as f:
+        lines = f.readlines()
+
+    if lines and lines[0].lstrip('\ufeff').strip() == '---':
+        return _parse_frontmatter_patch(lines)
+
     target_filename = None
     edit_id = None
     content_lines = []
     in_config_content = False
-
-    with open(input_config_path, 'r', encoding='utf-8') as f:
-        lines = f.readlines()
 
     for line in lines:
         if in_config_content:

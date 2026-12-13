@@ -332,10 +332,14 @@ def validate_manifest(manifest: Manifest, targets: list[Target]) -> int:
     if missing_optional:
         print(f"Optional patch files not present: {', '.join(sorted(missing_optional))}")
 
-    all_patch_files = {p.name for p in manifest.manifest_dir.glob("patch-*.txt")}
+    all_patch_files = {
+        p.name
+        for pattern in ("patch-*.txt", "patch-*.md")
+        for p in manifest.manifest_dir.glob(pattern)
+    }
     unreferenced = sorted(all_patch_files - referenced_files)
     if unreferenced:
-        print(f"Unreferenced patch-*.txt files ({len(unreferenced)}): {', '.join(unreferenced)}")
+        print(f"Unreferenced patch files ({len(unreferenced)}): {', '.join(unreferenced)}")
 
     return 1 if errors else 0
 
