@@ -1,5 +1,5 @@
 # Declarative configuration manifest for Hermes Agent instances and profiles.
-# Executed by config_editor.py (invoked via ./reapply_config.sh).
+# Executed by config_editor.py.
 #
 # Target keys map directly to directories and Docker containers:
 #   "<instance>"           -> <base_dir>/hermes-<instance>                    (container: hermes-<instance>, cli: hermes)

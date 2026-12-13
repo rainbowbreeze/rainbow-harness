@@ -1153,9 +1153,37 @@ def run_set_web_backends(manifest: Manifest, targets: list[Target], dry_run: boo
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
+        formatter_class=argparse.RawDescriptionHelpFormatter,
         description=(
-            "Apply Hermes Agent configuration patches (from manifest.toml or a single "
-            "patch file), run Docker maintenance commands, or lint Markdown patch files."
+            "Apply Hermes Agent configuration patches (from manifest.toml or a single\n"
+            "patch file), run Docker maintenance commands, or lint Markdown patch files.\n"
+            "Running with no arguments displays this help and executes nothing.\n"
+            "\n"
+            "Examples:\n"
+            "  Manifest mode (requires an explicit action flag):\n"
+            "    python3 %(prog)s --apply-patches                              # Apply all manifest patches\n"
+            "    python3 %(prog)s --apply-patches --dry-run                    # Preview patch changes\n"
+            "    python3 %(prog)s --apply-patches --only samantha              # One instance and its profiles\n"
+            "    python3 %(prog)s --apply-patches --only samantha,gasbuddy     # Multiple instances\n"
+            "    python3 %(prog)s --apply-patches --only school/prof-socrates  # Single profile only\n"
+            "    python3 %(prog)s --apply-patches --manifest custom.toml       # Use a custom manifest file\n"
+            "    python3 %(prog)s --validate                                   # Validate manifest and patches\n"
+            "\n"
+            "  Docker maintenance (runs 'docker exec' on running containers):\n"
+            "    python3 %(prog)s --update-skills                              # Update skills for all targets\n"
+            "    python3 %(prog)s --set-web-backends                           # Set web search/extract backends\n"
+            "    python3 %(prog)s --apply-patches --update-skills              # Patches and skills together\n"
+            "    python3 %(prog)s --all                                        # Patches, skills, and backends\n"
+            "    python3 %(prog)s --all --only samantha --dry-run              # Preview all for one instance\n"
+            "\n"
+            "  Single-patch mode:\n"
+            "    python3 %(prog)s patch-env-searxng.md ../hermes-school\n"
+            "    python3 %(prog)s --dry-run patch-soul-samantha.md ../hermes-samantha\n"
+            "\n"
+            "  Lint mode:\n"
+            "    python3 %(prog)s --lint                                       # All patch-*.md in script dir\n"
+            "    python3 %(prog)s --lint patch-soul-samantha.md                # Single patch file\n"
+            "    python3 %(prog)s --lint patch-soul-*.md                       # Multiple patch files"
         ),
         usage=(
             "%(prog)s [--manifest PATH] [--apply-patches] [--update-skills]\n"
@@ -1165,8 +1193,10 @@ def build_parser() -> argparse.ArgumentParser:
             "       %(prog)s --lint [path ...]"
         ),
         epilog=(
-            "With no positional arguments and no action flags, --apply-patches runs "
-            "against manifest.toml by default."
+            "Manifest mode requires an explicit action flag (--apply-patches,\n"
+            "--update-skills, --set-web-backends, --all, or --validate). Conflicting\n"
+            "mode flags (for example --lint with --validate, or single-patch arguments\n"
+            "with --only) exit with an error."
         ),
     )
     parser.add_argument(
@@ -1239,7 +1269,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    raw_argv = sys.argv[1:] if argv is None else argv
+    if not raw_argv:
+        parser.print_help()
+        return 0
+    args = parser.parse_args(raw_argv)
     paths = cast(list[str], args.paths)
     lint_mode = cast(bool, args.lint)
     manifest_arg = cast(str | None, args.manifest)
@@ -1273,8 +1307,18 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("single-patch mode requires exactly 2 arguments: <patch-file> <target-dir>")
         return run_single_patch(paths[0], paths[1], dry_run=dry_run_flag)
 
-    if validate_flag and (all_flag or apply_flag or skills_flag or backends_flag or dry_run_flag):
+    do_patches = all_flag or apply_flag
+    do_skills = all_flag or skills_flag
+    do_backends = all_flag or backends_flag
+
+    if validate_flag and (do_patches or do_skills or do_backends or dry_run_flag):
         parser.error("--validate cannot be combined with action or --dry-run options.")
+
+    if not (validate_flag or do_patches or do_skills or do_backends):
+        parser.error(
+            "no action specified; pass --apply-patches, --update-skills, "
+            "--set-web-backends, --all, or --validate."
+        )
 
     manifest_path = (
         Path(manifest_arg)
@@ -1291,14 +1335,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if validate_flag:
         return validate_manifest(manifest, targets)
-
-    do_patches = all_flag or apply_flag
-    do_skills = all_flag or skills_flag
-    do_backends = all_flag or backends_flag
-
-    # Default action when no explicit action flag is given
-    if not (do_patches or do_skills or do_backends):
-        do_patches = True
 
     exit_code = 0
     if do_patches:
