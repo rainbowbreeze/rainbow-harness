@@ -510,7 +510,6 @@ def lint_md_patch(filepath):
     fence_char = None
     fence_len = 0
     fence_line = 0
-    consecutive_blanks = 0
     first_content = None  # (line_no, is_h2)
     prev_heading_level = None
     current_heading = None  # (line_no, level, label)
@@ -532,7 +531,6 @@ def lint_md_patch(filepath):
 
         open_match = FENCE_OPEN_RE.match(line)
         if open_match:
-            consecutive_blanks = 0
             if first_content is None:
                 first_content = (line_no, False)
             current_section_has_content = True
@@ -542,12 +540,7 @@ def lint_md_patch(filepath):
             continue
 
         if line.strip() == "":
-            consecutive_blanks += 1
-            if consecutive_blanks == 2:
-                issues.append(LintIssue(display_path, line_no, "WARN", "Multiple consecutive blank lines."))
             continue
-
-        consecutive_blanks = 0
 
         heading_match = ATX_HEADING_RE.match(line)
         if heading_match:
