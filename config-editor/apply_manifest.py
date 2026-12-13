@@ -332,14 +332,17 @@ def validate_manifest(manifest: Manifest, targets: list[Target]) -> int:
     if missing_optional:
         print(f"Optional patch files not present: {', '.join(sorted(missing_optional))}")
 
-    all_patch_files = {
-        p.name
-        for pattern in ("patch-*.txt", "patch-*.md")
-        for p in manifest.manifest_dir.glob(pattern)
-    }
+    all_patch_files = {p.name for p in manifest.manifest_dir.glob("patch-*.md")}
     unreferenced = sorted(all_patch_files - referenced_files)
     if unreferenced:
-        print(f"Unreferenced patch files ({len(unreferenced)}): {', '.join(unreferenced)}")
+        print(f"Unreferenced patch-*.md files ({len(unreferenced)}): {', '.join(unreferenced)}")
+
+    legacy_txt_files = sorted(p.name for p in manifest.manifest_dir.glob("patch-*.txt"))
+    if legacy_txt_files:
+        print(
+            f"Legacy patch-*.txt files found ({len(legacy_txt_files)}); "
+            f"migrate to .md with YAML frontmatter: {', '.join(legacy_txt_files)}"
+        )
 
     return 1 if errors else 0
 

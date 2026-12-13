@@ -6,22 +6,20 @@ It is designed to be checked out independently via Git sparse checkout (see `REA
 
 ## Structure
 
-- **`config_editor.py`** — Python CLI and library that searches a directory (optionally recursively with `-r`) for files matching a target `filename` and idempotently inserts or replaces a marker-delimited block identified by `edit_id`.
+- **`config_editor.py`** — Python CLI and library that searches a directory (optionally recursively with `-r`) for files matching a target `filename`, idempotently inserts or replaces a marker-delimited block identified by `edit_id`, and validates Markdown patch files via `--lint`.
 - **`manifest.toml`** — Declarative manifest defining reusable patch groups (`[groups]`), Docker maintenance settings (`[docker]`), and each Hermes instance and sub-profile (`[instances.*]`).
 - **`apply_manifest.py`** — Stdlib-only Python runner (Python 3.11+ `tomllib`) that parses `manifest.toml`, applies patches via `config_editor.py`, validates patch definitions, and executes optional `docker exec` maintenance commands.
 - **`reapply_config.sh`** — Thin Bash wrapper around `apply_manifest.py` that can be run from any working directory and forwards all CLI flags.
 - **`README.md`** — Git sparse-checkout instructions for pulling only this folder.
-- **`patch-*.txt` / `patch-*.md`** — Declarative patch files grouped by target file:
-  - `patch-env-*.txt` → `.env` (self-hosted tools like SearXNG/Firecrawl/Camofox, Google Vertex credentials, and `BRAIN_*_PATH` variables)
-  - `patch-config-*.txt` → `config.yaml` (Google Vertex model defaults and aliases)
-  - `patch-agents-*.txt` → `AGENTS.md` (shared BRAIN/language rules and agent-specific operational instructions)
-  - `patch-soul-*.md` → `SOUL.md` (shared behavioral safeguards and agent personas, using YAML frontmatter and a standardized English, second-person `##` section layout)
+- **`patch-*.md`** — Declarative YAML-frontmatter patch files grouped by target file:
+  - `patch-env-*.md` → `.env` (self-hosted tools like SearXNG/Firecrawl/Camofox, Google Vertex credentials, and `BRAIN_*_PATH` variables)
+  - `patch-config-*.md` → `config.yaml` (Google Vertex model defaults and aliases)
+  - `patch-agents-*.md` → `AGENTS.md` (shared BRAIN/language rules and agent-specific operational instructions)
+  - `patch-soul-*.md` → `SOUL.md` (shared behavioral safeguards and agent personas, using a standardized English, second-person `##` section layout)
 
-## Patch File Formats
+## Patch File Format
 
-`config_editor.py` supports two patch formats:
-
-1. **YAML-frontmatter Markdown (`patch-*.md`, recommended for Markdown payloads):**
+All patch files use YAML frontmatter in `.md` files, with the raw payload running from the closing `---` to EOF (so nested code fences are preserved verbatim):
 
 ```markdown
 ---
@@ -31,17 +29,6 @@ filename: <target-filename>
 
 <raw content to inject, including nested code fences>
 ```
-
-2. **Legacy fenced text (`patch-*.txt`):**
-
-````text
-edit_id = <unique-block-id>
-filename = <target-filename>
-
-```
-<content to inject>
-```
-````
 
 `config_editor.py` wraps the injected block in comment markers based on the target file extension:
 - `# BEGIN <edit_id>` / `# END <edit_id>` for `.yml`, `.yaml`, `.env`, `.conf`, `.sh`, `.py` (and default)
@@ -53,6 +40,10 @@ filename = <target-filename>
 ```bash
 # Apply a single patch (add -r to recurse into profiles/subdirectories)
 python3 config_editor.py <patch-file> <target-dir> [-r]
+
+# Lint Markdown (.md) patch files without applying changes
+python3 config_editor.py --lint                          # All patch-*.md in this folder
+python3 config_editor.py --lint patch-soul-samantha.md   # Specific file(s) or directory (-r to recurse)
 
 # Reapply all config patches defined in manifest.toml (default action)
 ./reapply_config.sh
@@ -70,10 +61,9 @@ python3 config_editor.py <patch-file> <target-dir> [-r]
 
 ## Guidelines for Agents
 
-- Follow the `patch-<type>-<name>.md` (YAML frontmatter) or `patch-<type>-<name>.txt` (legacy) naming convention when adding new patches and use a unique `edit_id`.
+- Follow the `patch-<type>-<name>.md` naming convention with YAML frontmatter when adding new patches and use a unique `edit_id` (unless intentionally sharing one for swappable blocks, such as `patch-google_vertex_credentials`).
 - For `patch-soul-*.md` files, write instructions in English and second person (`You are...` / imperative), start injected headings at `##`, use the four-section template (`## Identity`, `## Voice & Tone`, `## Core Principles`, `## Boundaries`) for personas, and use a single `## <Trait Name>` section with concise bullets for shared traits.
-- Keep `manifest.toml` synchronized when adding, renaming, or removing patches, instances, or profiles, and verify with `./reapply_config.sh --validate`.
-- Mark local-only secret patches (such as `patch-env-discord.txt`) with `optional = true` in `manifest.toml` so checkouts without secrets skip cleanly.
-- Avoid putting raw ` ``` ` lines inside legacy `.txt` patch payloads; prefer the YAML-frontmatter `.md` format when a payload contains code fences.
+- Keep `manifest.toml` synchronized when adding, renaming, or removing patches, instances, or profiles, and verify with `./reapply_config.sh --validate` and `python3 config_editor.py --lint`.
+- Mark local-only secret patches (such as `patch-env-discord.md`) with `optional = true` in `manifest.toml` so checkouts without secrets skip cleanly.
 - Never commit secrets or tokens directly into tracked patch files.
 - Keep this `AGENTS.md` updated whenever the folder's scripts, conventions, or structure change.

@@ -1,7 +1,8 @@
-edit_id = patch-agents-professor
-filename = AGENTS.md
+---
+edit_id: patch-agents-professor
+filename: AGENTS.md
+---
 
-```
 ## Teaching lessons data management
   
 1. Syllabus Management: Use the `${PROFESSOR_DATA_ROOT}/syllabus` directory in the workspace for all material. Keep `${PROFESSOR_DATA_ROOT}/syllabus/syllabus-general.md` constantly updated with topics covered and those to be covered.
@@ -13,4 +14,3 @@ filename = AGENTS.md
 4. Student Progress: Keep the file `${PROFESSOR_DATA_ROOT}/syllabus/student-progress.md` updated and synchronized based on user responses.
 
 5. Maieutic Review: Every 4-5 exchanges, initiate a "Ripasso Maieutico" by asking the student a challenging question about a past concept documented in `${PROFESSOR_DATA_ROOT}/syllabus/student-progress.md`. Track the exchange count in the `student-progress.md` metadata.
-```

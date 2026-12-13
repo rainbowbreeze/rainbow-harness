@@ -11,26 +11,26 @@ extract_backend = "firecrawl"
 
 # Reusable patch groups.
 # Each entry can be either:
-#   - a string: "patch-file.txt" (non-recursive, required)
-#   - an inline table: { file = "patch-file.txt", recursive = true, optional = true }
+#   - a string: "patch-file.md" (non-recursive, required)
+#   - an inline table: { file = "patch-file.md", recursive = true, optional = true }
 [groups]
 web_tools = [
-  { file = "patch-env-searxng.txt", recursive = true },
-  { file = "patch-env-firecrawl.txt", recursive = true },
-  { file = "patch-env-camofoxbrowser.txt", recursive = true },
+  { file = "patch-env-searxng.md", recursive = true },
+  { file = "patch-env-firecrawl.md", recursive = true },
+  { file = "patch-env-camofoxbrowser.md", recursive = true },
 ]
 
 brain_base = [
-  "patch-agents-brain_mainfolder.txt",
-  "patch-env-brain_mainfolder.txt",
+  "patch-agents-brain_mainfolder.md",
+  "patch-env-brain_mainfolder.md",
 ]
 
 discord_local = [
-  { file = "patch-env-discord.txt", optional = true },
+  { file = "patch-env-discord.md", optional = true },
 ]
 
 discord_local_recursive = [
-  { file = "patch-env-discord.txt", recursive = true, optional = true },
+  { file = "patch-env-discord.md", recursive = true, optional = true },
 ]
 
 # ==============================================================================
@@ -43,11 +43,11 @@ container = "hermes-edulogia"
 groups = ["web_tools", "brain_base", "discord_local"]
 patches = [
   # Shares school Vertex credentials
-  { file = "patch-env-google_vertex_credentials-school.txt", recursive = true },
-  "patch-env-brain_links.txt",
-  "patch-env-brain_projects.txt",
+  { file = "patch-env-google_vertex_credentials-school.md", recursive = true },
+  "patch-env-brain_links.md",
+  "patch-env-brain_projects.md",
   "patch-soul-measuretwice.md",
-  "patch-agents-instructionsinenglish.txt",
+  "patch-agents-instructionsinenglish.md",
 ]
 
 [instances.edulogia.profiles.librarian]
@@ -63,9 +63,9 @@ dir = "../hermes-gasbuddy"
 container = "hermes-gasbuddy"
 groups = ["web_tools", "brain_base", "discord_local"]
 patches = [
-  { file = "patch-env-google_vertex_credentials-gasbuddy.txt", recursive = true },
+  { file = "patch-env-google_vertex_credentials-gasbuddy.md", recursive = true },
   "patch-soul-replyinitalian.md",
-  "patch-agents-instructionsinenglish.txt",
+  "patch-agents-instructionsinenglish.md",
 ]
 
 # ------------------------------------------------------------------------------
@@ -75,8 +75,8 @@ dir = "../hermes-newsreporter"
 container = "hermes-newsreporter"
 groups = ["web_tools", "brain_base", "discord_local"]
 patches = [
-  { file = "patch-env-google_vertex_credentials-newsreporter.txt", recursive = true },
-  "patch-env-brain_eventsdb.txt",
+  { file = "patch-env-google_vertex_credentials-newsreporter.md", recursive = true },
+  "patch-env-brain_eventsdb.md",
   { file = "patch-soul-measuretwice.md", recursive = true },
 ]
 
@@ -87,26 +87,26 @@ dir = "../hermes-samantha"
 container = "hermes-samantha"
 groups = ["web_tools", "brain_base", "discord_local_recursive"]
 patches = [
-  { file = "patch-env-google_vertex_credentials-samantha.txt", recursive = true },
+  { file = "patch-env-google_vertex_credentials-samantha.md", recursive = true },
   { file = "patch-soul-measuretwice.md", recursive = true },
-  "patch-agents-instructionsinenglish.txt",
+  "patch-agents-instructionsinenglish.md",
 ]
 
 [instances.samantha.profiles.chronicler]
 dir = "../hermes-samantha/profiles/chronicler"
 groups = ["brain_base"]
 patches = [
-  "patch-env-brain_personaldiary.txt",
-  "patch-agents-instructionsinenglish.txt",
+  "patch-env-brain_personaldiary.md",
+  "patch-agents-instructionsinenglish.md",
 ]
 
 [instances.samantha.profiles.librarian]
 dir = "../hermes-samantha/profiles/librarian"
 groups = ["brain_base"]
 patches = [
-  "patch-env-brain_aphorisms.txt",
-  "patch-env-brain_dailycogito.txt",
-  "patch-agents-instructionsinenglish.txt",
+  "patch-env-brain_aphorisms.md",
+  "patch-env-brain_dailycogito.md",
+  "patch-agents-instructionsinenglish.md",
 ]
 
 # ------------------------------------------------------------------------------
@@ -116,7 +116,7 @@ dir = "../hermes-school"
 container = "hermes-school"
 groups = ["web_tools", "brain_base"]
 patches = [
-  { file = "patch-env-google_vertex_credentials-school.txt", recursive = true },
+  { file = "patch-env-google_vertex_credentials-school.md", recursive = true },
   { file = "patch-soul-measuretwice.md", recursive = true },
 ]
 
@@ -124,9 +124,9 @@ patches = [
 dir = "../hermes-school/profiles/prof-socrates"
 groups = ["brain_base", "discord_local"]
 patches = [
-  "patch-agents-professor.txt",
+  "patch-agents-professor.md",
   "patch-soul-replyinitalian.md",
-  "patch-agents-instructionsinenglish.txt",
+  "patch-agents-instructionsinenglish.md",
 ]
 
 # ------------------------------------------------------------------------------
@@ -136,10 +136,10 @@ dir = "../hermes-yellowfamily"
 container = "hermes-yellowfamily"
 groups = ["web_tools", "brain_base", "discord_local"]
 patches = [
-  { file = "patch-env-google_vertex_credentials-yellowfamily.txt", recursive = true },
-  "patch-env-brain_healthrecords.txt",
-  "patch-env-brain_todosdb.txt",
+  { file = "patch-env-google_vertex_credentials-yellowfamily.md", recursive = true },
+  "patch-env-brain_healthrecords.md",
+  "patch-env-brain_todosdb.md",
   { file = "patch-soul-measuretwice.md", recursive = true },
   "patch-soul-replyinitalian.md",
-  "patch-agents-instructionsinenglish.txt",
+  "patch-agents-instructionsinenglish.md",
 ]

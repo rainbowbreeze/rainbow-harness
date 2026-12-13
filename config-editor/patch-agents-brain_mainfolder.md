@@ -1,7 +1,8 @@
-edit_id = patch-agents-brain_mainfolder
-filename = AGENTS.md
+---
+edit_id: patch-agents-brain_mainfolder
+filename: AGENTS.md
+---
 
-```
 ## BRAIN Knowledge Repository
 
 All documentation, notes, documents, and domain files are stored in the knowledge directory defined by the environment variable `$BRAIN_ROOT_PATH`.
@@ -41,4 +42,3 @@ Whenever you add, rename, move, or delete a file or folder inside a knowledge do
 - If you created or moved a knowledge domain folder inside `$BRAIN_ROOT_PATH`, did you update `README.md` to reflect the new structure?
 - If you added, removed, or renamed files within a knowledge domain, did you update that domain's `AGENTS.md` `## Contents` section?
 If not, do it now before concluding your response.
-```

@@ -1,7 +1,8 @@
-edit_id = patch-agents-librarian
-filename = AGENTS.md
+---
+edit_id: patch-agents-librarian
+filename: AGENTS.md
+---
 
-```
 Agent instructions for this workspace. Each section below defines rules for a specific domain. Follow all applicable sections.
 
 ---
@@ -122,4 +123,3 @@ The user may occasionally:
 - **Ask to add a tag or note to an existing entry**: Edit in place in `INDEX.md` and the relevant daily note if it exists.
 
 Always confirm changes with the affected entry title and what changed.
-```

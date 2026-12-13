@@ -1,7 +1,8 @@
-edit_id = patch-google-vertex-models
-filename = config.yaml
+---
+edit_id: patch-google-vertex-models
+filename: config.yaml
+---
 
-```
 model:
   default: google/gemini-3-flash-preview
   provider: vertex
@@ -18,4 +19,3 @@ model_aliases:
   pro:
     model: google/gemini-3.1-pro-preview
     provider: vertex
-```
