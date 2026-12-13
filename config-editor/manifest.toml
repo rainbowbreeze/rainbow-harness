@@ -30,17 +30,17 @@ all = [
 # Per-target patches (applied in addition to [defaults].all).
 [targets]
 "edulogia" = [
-  "patch-soul-edulogia.md",
   "patch-agents-edulogia.md",
   "patch-agents-brain_mainfolder.md",
-  "patch-env-brain_mainfolder.md",
-  "patch-env-discord.md",
+  "patch-agents-instructionsinenglish.md",
   # Shares school Vertex credentials
   "patch-env-google_vertex_credentials-school.md",
+  "patch-env-discord.md",
+  "patch-env-brain_mainfolder.md",
   "patch-env-brain_links.md",
   "patch-env-brain_projects.md",
+  "patch-soul-edulogia.md",
   "patch-soul-measuretwice.md",
-  "patch-agents-instructionsinenglish.md",
 ]
 
 "edulogia/librarian" = [
@@ -50,95 +50,95 @@ all = [
 ]
 
 "gasbuddy" = [
-  "patch-soul-gasbuddy.md",
   "patch-agents-gasbuddy.md",
   "patch-agents-brain_mainfolder.md",
-  "patch-env-brain_mainfolder.md",
-  "patch-env-discord.md",
-  "patch-env-google_vertex_credentials-gasbuddy.md",
-  "patch-soul-replyinitalian.md",
   "patch-agents-instructionsinenglish.md",
+  "patch-env-google_vertex_credentials-gasbuddy.md",
+  "patch-env-discord.md",
+  "patch-env-brain_mainfolder.md",
+  "patch-soul-gasbuddy.md",
+  "patch-soul-replyinitalian.md",
 ]
 
 "newsreporter" = [
-  "patch-soul-newsreporter.md",
   "patch-agents-newsreporter.md",
   "patch-agents-brain_mainfolder.md",
-  "patch-env-brain_mainfolder.md",
-  "patch-env-discord.md",
   "patch-env-google_vertex_credentials-newsreporter.md",
+  "patch-env-discord.md",
+  "patch-env-brain_mainfolder.md",
   "patch-env-brain_eventsdb.md",
+  "patch-soul-newsreporter.md",
   "patch-soul-measuretwice.md",
 ]
 
 "samantha" = [
-  "patch-soul-samantha.md",
   "patch-agents-samantha.md",
   "patch-agents-brain_mainfolder.md",
-  "patch-env-brain_mainfolder.md",
-  "patch-env-discord.md",
-  "patch-env-google_vertex_credentials-samantha.md",
-  "patch-soul-measuretwice.md",
   "patch-agents-instructionsinenglish.md",
+  "patch-env-google_vertex_credentials-samantha.md",
+  "patch-env-discord.md",
+  "patch-env-brain_mainfolder.md",
+  "patch-soul-samantha.md",
+  "patch-soul-measuretwice.md",
 ]
 
 "samantha/chronicler" = [
-  "patch-soul-chronicler.md",
   "patch-agents-chronicler.md",
-  "patch-agents-brain_mainfolder.md",
-  "patch-env-brain_mainfolder.md",
-  "patch-env-discord.md",
-  "patch-env-google_vertex_credentials-samantha.md",
-  "patch-env-brain_personaldiary.md",
-  "patch-soul-measuretwice.md",
   "patch-agents-instructionsinenglish.md",
+  "patch-agents-brain_mainfolder.md",
+  "patch-env-google_vertex_credentials-samantha.md",
+  "patch-env-discord.md",
+  "patch-env-brain_mainfolder.md",
+  "patch-env-brain_personaldiary.md",
+  "patch-soul-chronicler.md",
+  "patch-soul-measuretwice.md",
 ]
 
 "samantha/librarian" = [
-  "patch-soul-librarian.md", 
   "patch-agents-librarian.md",
   "patch-agents-brain_mainfolder.md",
-  "patch-env-brain_mainfolder.md",
-  "patch-env-discord.md",
+  "patch-agents-instructionsinenglish.md",
   "patch-env-google_vertex_credentials-samantha.md",
+  "patch-env-discord.md",
+  "patch-env-brain_mainfolder.md",
   "patch-env-brain_aphorisms.md",
   "patch-env-brain_dailycogito.md",
+  "patch-soul-librarian.md", 
   "patch-soul-measuretwice.md",
-  "patch-agents-instructionsinenglish.md",
 ]
 
 "school" = [
-  "patch-soul-school.md",
   "patch-agents-school.md",
   "patch-agents-brain_mainfolder.md",
-  "patch-env-brain_mainfolder.md",
   "patch-env-google_vertex_credentials-school.md",
+  "patch-env-brain_mainfolder.md",
+  "patch-soul-school.md",
   "patch-soul-measuretwice.md",
 ]
 
 "school/prof-socrates" = [
-  "patch-soul-prof-socrates.md",
+  "patch-agents-professor.md",
   "patch-agents-prof-socrates.md",
   "patch-agents-brain_mainfolder.md",
-  "patch-env-brain_mainfolder.md",
-  "patch-env-discord.md",
+  "patch-agents-instructionsinenglish.md",
   "patch-env-google_vertex_credentials-school.md",
-  "patch-agents-professor.md",
+  "patch-env-discord.md",
+  "patch-env-brain_mainfolder.md",
+  "patch-soul-prof-socrates.md",
   "patch-soul-measuretwice.md",
   "patch-soul-replyinitalian.md",
-  "patch-agents-instructionsinenglish.md",
 ]
 
 "yellowfamily" = [
-  "patch-soul-yellowfamily.md",
   "patch-agents-yellowfamily.md",
   "patch-agents-brain_mainfolder.md",
-  "patch-env-brain_mainfolder.md",
-  "patch-env-discord.md",
+  "patch-agents-instructionsinenglish.md",
   "patch-env-google_vertex_credentials-yellowfamily.md",
+  "patch-env-discord.md",
+  "patch-env-brain_mainfolder.md",
   "patch-env-brain_healthrecords.md",
   "patch-env-brain_todosdb.md",
+  "patch-soul-yellowfamily.md",
   "patch-soul-measuretwice.md",
   "patch-soul-replyinitalian.md",
-  "patch-agents-instructionsinenglish.md",
 ]
