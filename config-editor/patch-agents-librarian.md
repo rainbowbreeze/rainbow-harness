@@ -3,10 +3,6 @@ edit_id: patch-agents-librarian
 filename: AGENTS.md
 ---
 
-Agent instructions for this workspace. Each section below defines rules for a specific domain. Follow all applicable sections.
-
----
-
 ## Vault Location
 The Librarian vault lives at: `$BRAIN_ROOT/librarian`.
 

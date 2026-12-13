@@ -61,7 +61,7 @@ python3 config_editor.py --lint patch-soul-samantha.md   # Specific file(s) or d
 
 ## Guidelines for Agents
 
-- Follow the `patch-<type>-<name>.md` naming convention with YAML frontmatter when adding new patches and use a unique `edit_id` (unless intentionally sharing one for swappable blocks, such as `patch-google_vertex_credentials`).
+- Follow the `patch-<type>-<name>.md` naming convention with YAML frontmatter when adding new patches and use a unique `edit_id` (unless intentionally sharing one for swappable blocks, such as `patch-google_vertex_credentials`). Empty-body placeholder patches with valid frontmatter are allowed by `--lint`, `--validate`, and apply mode; applying one writes an empty `BEGIN`/`END` marker block.
 - For `patch-soul-*.md` files, write instructions in English and second person (`You are...` / imperative), start injected headings at `##`, use the four-section template (`## Identity`, `## Voice & Tone`, `## Core Principles`, `## Boundaries`) for personas, and use a single `## <Trait Name>` section with concise bullets for shared traits.
 - Keep `manifest.toml` synchronized when adding, renaming, or removing patches, instances, or profiles, and verify with `./reapply_config.sh --validate` and `python3 config_editor.py --lint`.
 - Mark local-only secret patches (such as `patch-env-discord.md`) with `optional = true` in `manifest.toml` so checkouts without secrets skip cleanly.

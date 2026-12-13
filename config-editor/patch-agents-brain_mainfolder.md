@@ -7,7 +7,7 @@ filename: AGENTS.md
 
 All documentation, notes, documents, and domain files are stored in the knowledge directory defined by the environment variable `$BRAIN_ROOT_PATH`.
 
-**CRITICAL LAZY LOADING RULE:** 
+**CRITICAL LAZY LOADING RULE:**
 Before you read, write, create, or modify *anything* related to knowledge, documentation, or notes, you MUST navigate to `$BRAIN_ROOT_PATH` and read `README.md` to understand the structural rules and routing. **Do not guess the structure and do not create files outside of the defined subfolders.**
 
 ### Global Invariants
@@ -16,7 +16,7 @@ Before you read, write, create, or modify *anything* related to knowledge, docum
 3. **Master Registry:** `README.md` at `$BRAIN_ROOT_PATH` is the registry of all knowledge domains, containing the list of domain folders and a brief description for each.
 
 ### Navigation & Routing
-Do not place files at the root of `$BRAIN_ROOT_PATH`. You must route information to the appropriate subfolder. 
+Do not place files at the root of `$BRAIN_ROOT_PATH`. You must route information to the appropriate subfolder.
 **Before writing to a subfolder, you MUST read its specific `AGENTS.md` file.**
 
 ### How to Add a New Knowledge Domain (Subfolder)

@@ -1,0 +1,8 @@
+---
+edit_id: patch-env-discord
+filename: .env
+---
+
+# Discord config
+DISCORD_ALLOWED_USERS=1473098485325758668
+DISCORD_HOME_CHANNEL=1485774806266941440

@@ -67,7 +67,11 @@ def process_file(filepath, edit_id, config_content, dry_run=False):
     """
     begin_marker, end_marker = get_markers(filepath, edit_id)
     
-    core_block = f"{begin_marker}\n{config_content.strip('\n')}\n{end_marker}"
+    stripped_content = config_content.strip('\n')
+    if stripped_content.strip():
+        core_block = f"{begin_marker}\n{stripped_content}\n{end_marker}"
+    else:
+        core_block = f"{begin_marker}\n{end_marker}"
     
     try:
         with open(filepath, 'r', encoding='utf-8') as f:
@@ -154,8 +158,11 @@ def _parse_frontmatter_patch(lines):
         raise ValueError("Unclosed YAML frontmatter '---' block in input file.")
 
     body = "".join(lines[closing_index + 1:])
-    if not target_filename or not edit_id or not body.strip():
-        raise ValueError("Missing 'filename', 'edit_id', or body content in frontmatter patch file.")
+    if not target_filename or not edit_id:
+        raise ValueError("Missing 'filename' or 'edit_id' in frontmatter patch file.")
+
+    if not body.strip():
+        return target_filename, edit_id, ""
 
     return target_filename, edit_id, body.strip('\n') + '\n'
 
@@ -163,8 +170,8 @@ def _parse_frontmatter_patch(lines):
 def parse_patch_file(input_config_path):
     """
     Parses a YAML-frontmatter Markdown patch file and returns
-    (target_filename, edit_id, config_content).
-    Raises ValueError if frontmatter, required fields, or body are missing.
+    (target_filename, edit_id, config_content). The body may be empty.
+    Raises ValueError if frontmatter or required fields are missing.
     """
     with open(input_config_path, 'r', encoding='utf-8') as f:
         lines = f.readlines()
@@ -468,7 +475,8 @@ def lint_md_patch(filepath):
         body_lines.pop()
 
     if not body_lines:
-        issues.append(LintIssue(display_path, closing_index + 1, "ERROR", "Patch body is empty."))
+        # Empty patch bodies are allowed for intentional placeholder files.
+        issues.sort(key=lambda i: (i.line, 0 if i.severity == "ERROR" else 1))
         return issues, metadata
 
     if body_lines[0].strip() != "":
