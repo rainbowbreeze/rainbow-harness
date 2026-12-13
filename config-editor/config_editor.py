@@ -28,7 +28,7 @@ def get_markers(filepath, edit_id):
         # Default to '#' if unknown
         return f"# BEGIN {edit_id}", f"# END {edit_id}"
 
-def process_file(filepath, edit_id, config_content):
+def process_file(filepath, edit_id, config_content, dry_run=False):
     """
     Reads the file, looks for the edit ID block.
     If it exists, replaces it with the new content.
@@ -52,11 +52,12 @@ def process_file(filepath, edit_id, config_content):
     # Match just the block itself without consuming surrounding whitespace
     pattern = re.compile(rf"{escaped_begin}.*?{escaped_end}", re.DOTALL)
     
+    prefix = "[DRY-RUN] " if dry_run else ""
     if pattern.search(content):
-        print(f"- Updating existing block in: {filepath}")
+        print(f"- {prefix}Updating existing block in: {filepath}")
         new_content = pattern.sub(core_block, content)
     else:
-        print(f"- Appending new block to: {filepath}")
+        print(f"- {prefix}Appending new block to: {filepath}")
         if content:
             if not content.endswith('\n'):
                 content += '\n\n'
@@ -68,6 +69,9 @@ def process_file(filepath, edit_id, config_content):
     if not new_content.endswith('\n'):
         new_content += '\n'
 
+    if dry_run:
+        return True
+
     try:
         with open(filepath, 'w', encoding='utf-8') as f:
             f.write(new_content)
@@ -76,6 +80,60 @@ def process_file(filepath, edit_id, config_content):
         # Insert error handling block
         print(f"- Error writing to file {filepath}: {e}")
         return False
+
+
+def parse_patch_file(input_config_path):
+    """
+    Parses a patch file and returns (target_filename, edit_id, config_content).
+    Raises ValueError if required fields or payload block are missing.
+    """
+    target_filename = None
+    edit_id = None
+    content_lines = []
+    in_config_content = False
+
+    with open(input_config_path, 'r', encoding='utf-8') as f:
+        lines = f.readlines()
+
+    for line in lines:
+        if in_config_content:
+            if line.strip() == '```':
+                break  # End of payload block
+            content_lines.append(line)
+            continue
+
+        stripped = line.strip()
+        if stripped.startswith('filename') and '=' in stripped:
+            target_filename = stripped.split('=', 1)[1].strip()
+        elif stripped.startswith('edit_id') and '=' in stripped:
+            edit_id = stripped.split('=', 1)[1].strip()
+        elif stripped == '```':
+            in_config_content = True
+
+    if not target_filename or not edit_id or not content_lines:
+        raise ValueError("Missing 'filename', 'edit_id', or valid '```' block in input file.")
+
+    return target_filename, edit_id, "".join(content_lines)
+
+
+def apply_parsed_patch(target_filename, edit_id, config_content, search_dir, recursive=False, dry_run=False):
+    """
+    Walks search_dir (optionally recursively) and applies a parsed patch to all
+    files matching target_filename. Returns the count of modified files.
+    """
+    files_modified = 0
+    for root, dirs, files in os.walk(search_dir):
+        for file in files:
+            if file == target_filename:
+                filepath = os.path.join(root, file)
+                if process_file(filepath, edit_id, config_content, dry_run=dry_run):
+                    files_modified += 1
+
+        # If recursive flag is NOT set, clear dirs to prevent descending into subdirectories
+        if not recursive:
+            dirs.clear()
+
+    return files_modified
 
 def main():
     parser = argparse.ArgumentParser(description="Edit configuration files based on a text input file.")
@@ -98,35 +156,8 @@ def main():
         print(f"Error: Search directory not found: {search_dir}", file=sys.stderr)
         sys.exit(1)
         
-    # Parse the custom text format file
-    target_filename = None
-    edit_id = None
-    content_lines = []
-    in_config_content = False
-    
     try:
-        with open(input_config_path, 'r', encoding='utf-8') as f:
-            lines = f.readlines()
-            
-        for line in lines:
-            if in_config_content:
-                if line.strip() == '```':
-                    break  # End of payload block
-                content_lines.append(line)
-                continue
-                
-            stripped = line.strip()
-            if stripped.startswith('filename') and '=' in stripped:
-                target_filename = stripped.split('=', 1)[1].strip()
-            elif stripped.startswith('edit_id') and '=' in stripped:
-                edit_id = stripped.split('=', 1)[1].strip()
-            elif stripped == '```':
-                in_config_content = True
-                
-        if not target_filename or not edit_id or not content_lines:
-            raise ValueError("Missing 'filename', 'edit_id', or valid '```' block in input file.")
-            
-        config_content = "".join(content_lines)
+        target_filename, edit_id, config_content = parse_patch_file(input_config_path)
     except Exception as e:
         print(f"Error parsing input file: {e}", file=sys.stderr)
         sys.exit(1)
@@ -135,18 +166,9 @@ def main():
     print(f"Edit ID: {edit_id}")
     print(f"Starting search in: {search_dir}")
 
-    files_modified = 0
-    # Walk through the directory
-    for root, dirs, files in os.walk(search_dir):
-        for file in files:
-            if file == target_filename:
-                filepath = os.path.join(root, file)
-                if process_file(filepath, edit_id, config_content):
-                    files_modified += 1
-                    
-        # If recursive flag is NOT set, clear dirs to prevent descending into subdirectories
-        if not args.recursive:
-            dirs.clear()
+    files_modified = apply_parsed_patch(
+        target_filename, edit_id, config_content, search_dir, recursive=args.recursive
+    )
 
     print(f"Process complete. Modified {files_modified} file(s).")
     print()

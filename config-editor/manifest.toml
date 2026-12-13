@@ -1,0 +1,145 @@
+# Declarative configuration manifest for Hermes Agent instances and profiles.
+# Executed by apply_manifest.py (invoked via ./reapply_all_config.sh).
+
+[docker]
+command = ["docker", "exec", "--user", "1000:1000"]
+default_cli = "hermes"
+
+[docker.web_backends]
+search_backend = "searxng"
+extract_backend = "firecrawl"
+
+# Reusable patch groups.
+# Each entry can be either:
+#   - a string: "patch-file.txt" (non-recursive, required)
+#   - an inline table: { file = "patch-file.txt", recursive = true, optional = true }
+[groups]
+web_tools = [
+  { file = "patch-env-searxng.txt", recursive = true },
+  { file = "patch-env-firecrawl.txt", recursive = true },
+  { file = "patch-env-camofoxbrowser.txt", recursive = true },
+]
+
+brain_base = [
+  "patch-agents-brain_mainfolder.txt",
+  "patch-env-brain_mainfolder.txt",
+]
+
+discord_local = [
+  { file = "patch-env-discord.txt", optional = true },
+]
+
+discord_local_recursive = [
+  { file = "patch-env-discord.txt", recursive = true, optional = true },
+]
+
+# ==============================================================================
+# Instances & Profiles
+# ==============================================================================
+
+[instances.edulogia]
+dir = "../hermes-edulogia"
+container = "hermes-edulogia"
+groups = ["web_tools", "brain_base", "discord_local"]
+patches = [
+  # Shares school Vertex credentials
+  { file = "patch-env-google_vertex_credentials-school.txt", recursive = true },
+  "patch-env-brain_links.txt",
+  "patch-env-brain_projects.txt",
+  "patch-soul-measuretwice.txt",
+  "patch-agents-instructionsinenglish.txt",
+]
+
+[instances.edulogia.profiles.librarian]
+dir = "../hermes-edulogia/profiles/librarian"
+patches = [
+  "patch-soul-replyinitalian.txt",
+]
+
+# ------------------------------------------------------------------------------
+
+[instances.gasbuddy]
+dir = "../hermes-gasbuddy"
+container = "hermes-gasbuddy"
+groups = ["web_tools", "brain_base", "discord_local"]
+patches = [
+  { file = "patch-env-google_vertex_credentials-gasbuddy.txt", recursive = true },
+  "patch-soul-replyinitalian.txt",
+  "patch-agents-instructionsinenglish.txt",
+]
+
+# ------------------------------------------------------------------------------
+
+[instances.newsreporter]
+dir = "../hermes-newsreporter"
+container = "hermes-newsreporter"
+groups = ["web_tools", "brain_base", "discord_local"]
+patches = [
+  { file = "patch-env-google_vertex_credentials-newsreporter.txt", recursive = true },
+  "patch-env-brain_eventsdb.txt",
+  { file = "patch-soul-measuretwice.txt", recursive = true },
+]
+
+# ------------------------------------------------------------------------------
+
+[instances.samantha]
+dir = "../hermes-samantha"
+container = "hermes-samantha"
+groups = ["web_tools", "brain_base", "discord_local_recursive"]
+patches = [
+  { file = "patch-env-google_vertex_credentials-samantha.txt", recursive = true },
+  { file = "patch-soul-measuretwice.txt", recursive = true },
+  "patch-agents-instructionsinenglish.txt",
+]
+
+[instances.samantha.profiles.chronicler]
+dir = "../hermes-samantha/profiles/chronicler"
+groups = ["brain_base"]
+patches = [
+  "patch-env-brain_personaldiary.txt",
+  "patch-agents-instructionsinenglish.txt",
+]
+
+[instances.samantha.profiles.librarian]
+dir = "../hermes-samantha/profiles/librarian"
+groups = ["brain_base"]
+patches = [
+  "patch-env-brain_aphorisms.txt",
+  "patch-env-brain_dailycogito.txt",
+  "patch-agents-instructionsinenglish.txt",
+]
+
+# ------------------------------------------------------------------------------
+
+[instances.school]
+dir = "../hermes-school"
+container = "hermes-school"
+groups = ["web_tools", "brain_base"]
+patches = [
+  { file = "patch-env-google_vertex_credentials-school.txt", recursive = true },
+  { file = "patch-soul-measuretwice.txt", recursive = true },
+]
+
+[instances.school.profiles.prof-socrates]
+dir = "../hermes-school/profiles/prof-socrates"
+groups = ["brain_base", "discord_local"]
+patches = [
+  "patch-agents-professor.txt",
+  "patch-soul-replyinitalian.txt",
+  "patch-agents-instructionsinenglish.txt",
+]
+
+# ------------------------------------------------------------------------------
+
+[instances.yellowfamily]
+dir = "../hermes-yellowfamily"
+container = "hermes-yellowfamily"
+groups = ["web_tools", "brain_base", "discord_local"]
+patches = [
+  { file = "patch-env-google_vertex_credentials-yellowfamily.txt", recursive = true },
+  "patch-env-brain_healthrecords.txt",
+  "patch-env-brain_todosdb.txt",
+  { file = "patch-soul-measuretwice.txt", recursive = true },
+  "patch-soul-replyinitalian.txt",
+  "patch-agents-instructionsinenglish.txt",
+]
