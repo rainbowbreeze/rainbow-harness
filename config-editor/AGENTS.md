@@ -7,7 +7,7 @@ It is designed to be checked out independently via Git sparse checkout (see `REA
 ## Structure
 
 - **`config_editor.py`** — Single stdlib-only Python 3.11+ CLI and library (using top-level `tomllib`) that applies YAML-frontmatter patches from `manifest.toml` directly to each target directory (manifest-only; no single-patch mode, no subdirectory recursion, and no auto-apply by filename), validates manifests and lints Markdown patch files (`--validate`), and executes optional `docker exec` maintenance commands.
-- **`manifest.toml`** — Flat declarative manifest defining the `base_dir` containing the `hermes-*` folders (defaults to `".."`, relative to `manifest.toml` or absolute, supporting `~`), Docker maintenance settings (`[docker]`, where `default_cli` and `[docker.web_backends]` keys/values must be non-empty strings), shared patches applied to every target (`[defaults].all`), and explicit per-target patch lists (`[targets]`) using bare `patch-*.md` filenames (no subdirectories). Target keys map `<instance>` to `<base_dir>/hermes-<instance>` and `<instance>/<profile>` to `<base_dir>/hermes-<instance>/profiles/<profile>`.
+- **`manifest.toml`** — Declarative manifest defining `base_dir` (defaults to `".."`, relative to `manifest.toml` or absolute, supporting `~`), Docker invocation settings (`[docker]` with `command` and non-empty `default_cli`), shared `[defaults]` (`patches` and `commands`, both optional), and one `[targets."<name>"]` table per agent/profile containing optional `patches` (bare `patch-*.md` filenames, no subdirectories) and optional `commands` (Hermes CLI subcommand strings passed after `<cli>`, e.g. `"config set web.search_backend searxng"` or `"skills install --category rainbowskills ..."`). Target keys map `<instance>` to `<base_dir>/hermes-<instance>` and `<instance>/<profile>` to `<base_dir>/hermes-<instance>/profiles/<profile>`.
 - **`README.md`** — Git sparse-checkout instructions for pulling only this folder.
 - **`patch-*.md`** — Declarative YAML-frontmatter patch files grouped by target file:
   - `patch-env-*.md` → `.env` (self-hosted tools like SearXNG/Firecrawl/Camofox, Google Vertex credentials, and `BRAIN_*_PATH` variables)
@@ -52,22 +52,25 @@ python3 config_editor.py --validate patch-soul-samantha.md
 python3 config_editor.py --apply-patches
 
 # Run Docker maintenance commands across containers/profiles
+python3 config_editor.py --exec-commands
 python3 config_editor.py --update-skills
-python3 config_editor.py --set-web-backends
 python3 config_editor.py --all
 
 # Target exact [targets] key(s) or preview (no implicit profile expansion)
 python3 config_editor.py --apply-patches --only samantha --dry-run
 python3 config_editor.py --apply-patches --only samantha,samantha/librarian
+python3 config_editor.py --only school/prof-socrates --exec-commands --dry-run
 python3 config_editor.py --only school/prof-socrates --update-skills
 ```
 
 ### Runtime Behavior
 
 - **`--apply-patches`** errors if `base_dir` is missing (including under `--dry-run`), and pre-validates all selected targets' patches (existence, parsing, and no duplicate `(filename, edit_id)` per target) before modifying any file. Individual missing target directories are warned and skipped (exit `0`). Missing target files inside an existing target directory are auto-created with the patched block (including empty `BEGIN`/`END` blocks for empty-body patches; existing directories or broken symlinks error). Matching files are always rewritten directly in place to preserve inode, ownership, symlinks, and single-file bind mounts.
+- **`--exec-commands`** runs each selected target's `commands` (`[defaults].commands` followed by `[targets."<name>"].commands`, in order and without deduplication) via `<docker.command> <container> <cli> <args...>`. Each command string is validated and split with `shlex.split` during manifest loading (no shell is invoked; omit the leading `docker` / `hermes` / `<profile>`). Manifest loading collects and rejects empty commands, empty/whitespace-only first tokens, embedded newlines or NUL bytes, invalid POSIX quoting/escapes, unquoted shell operators/substitutions (`&&`, `||`, `|`, `;`, `<`, `>`, `<<`, `>>`, standalone `&`, `$(`, `` ` ``), and accidental leading `docker`/`default_cli`/`<profile>` prefixes.
+- **`--update-skills`** runs `<docker.command> <container> <cli> skills update` across each selected target.
 - **`--only`** matches exact `[targets]` keys (no implicit profile expansion and no `hermes-` prefix stripping); empty selectors (e.g., `--only ""`) fail with an error.
-- **Combined actions** (such as `--all`) stop after the first failing stage (`--apply-patches` → `--update-skills` → `--set-web-backends`). Within a single Docker stage, commands continue across remaining targets and return non-zero at the end (aborting the stage immediately only on an `OSError` launching the command).
-- **`--validate`** does not require `base_dir` to exist, omits the unreferenced-files report when `--only` is passed, lints any referenced patch files in addition to `patch-*.md`, and writes all diagnostics and summaries to `stdout`. CLI, manifest-load, apply, and Docker errors are written to `stderr`.
+- **Combined actions** (such as `--all`) stop after the first failing stage (`--apply-patches` → `--exec-commands` → `--update-skills`). Within a single Docker stage, commands continue across remaining targets and return non-zero at the end (aborting the stage immediately only on an `OSError` launching the command).
+- **`--validate`** does not require `base_dir` to exist, checks manifest schema and `commands` syntax (via manifest loading, without invoking `hermes` to verify subcommand semantics), reports the count of validated targets, unique patch files, and unique commands, omits the unreferenced-files report when `--only` is passed, lints any referenced patch files in addition to `patch-*.md`, and writes all diagnostics and summaries to `stdout`. CLI, manifest-load, apply, and Docker errors are written to `stderr`.
 
 ## Guidelines for Agents
 

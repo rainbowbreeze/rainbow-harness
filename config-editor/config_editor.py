@@ -26,8 +26,9 @@ ApplyStatus = Literal["created", "updated", "appended", "error"]
 
 ALLOWED_FRONTMATTER_KEYS: set[str] = {"edit_id", "filename"}
 ALLOWED_TOP_KEYS: set[str] = {"base_dir", "docker", "defaults", "targets"}
-ALLOWED_DOCKER_KEYS: set[str] = {"command", "default_cli", "web_backends"}
-ALLOWED_DEFAULTS_KEYS: set[str] = {"all"}
+ALLOWED_DOCKER_KEYS: set[str] = {"command", "default_cli"}
+ALLOWED_DEFAULTS_KEYS: set[str] = {"patches", "commands"}
+ALLOWED_TARGET_KEYS: set[str] = {"patches", "commands"}
 HASH_COMMENT_SUFFIXES: set[str] = {".yml", ".yaml", ".env", ".conf", ".sh", ".py"}
 SLASH_COMMENT_SUFFIXES: set[str] = {".jsonc", ".js", ".ts"}
 HTML_COMMENT_SUFFIXES: set[str] = {".md", ".html", ".xml"}
@@ -78,7 +79,6 @@ class FrontmatterResult:
 class DockerConfig:
     command: list[str]
     default_cli: str
-    web_backends: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -91,6 +91,7 @@ class Target:
     container: str
     cli: str
     patches: list[str]
+    commands: list[list[str]]
 
 
 @dataclass(frozen=True)
@@ -981,6 +982,104 @@ def _validate_patch_filenames(patches: list[str], context: str) -> list[str]:
     return patches
 
 
+def _find_unquoted_shell_syntax(raw_cmd: str) -> str | None:
+    """Returns the first unquoted shell operator or substitution in raw_cmd, or None."""
+    in_single = False
+    in_double = False
+    escaped = False
+    length = len(raw_cmd)
+
+    for i, ch in enumerate(raw_cmd):
+        if escaped:
+            escaped = False
+            continue
+        if in_single:
+            if ch == "'":
+                in_single = False
+            continue
+        if in_double:
+            if ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_double = False
+            continue
+
+        if ch == "\\":
+            escaped = True
+            continue
+        if ch == "'":
+            in_single = True
+            continue
+        if ch == '"':
+            in_double = True
+            continue
+
+        two = raw_cmd[i:i + 2]
+        if two in ("&&", "||", ">>", "<<", "$("):
+            return two
+        if ch in ("|", ";", "<", ">", "`"):
+            return ch
+        if ch == "&":
+            prev_ws = i == 0 or raw_cmd[i - 1].isspace()
+            next_ws = i + 1 == length or raw_cmd[i + 1].isspace()
+            if prev_ws or next_ws:
+                return "&"
+
+    return None
+
+
+def _parse_command_list(
+    value: object,
+    context: str,
+    *,
+    forbidden_leading: set[str] | None = None,
+    errors: list[str] | None = None,
+) -> list[list[str]]:
+    """Parses and validates an optional list of Hermes CLI command strings into argv lists."""
+    raw_commands = _as_optional_str_list(value, context)
+    forbidden: set[str] = set() if forbidden_leading is None else forbidden_leading
+    parsed: list[list[str]] = []
+
+    def _record(message: str) -> None:
+        if errors is not None:
+            errors.append(message)
+        else:
+            raise ValueError(message)
+
+    for raw_cmd in raw_commands:
+        if "\x00" in raw_cmd:
+            _record(f"{context}: command must not contain NUL bytes: {raw_cmd!r}.")
+            continue
+        if "\n" in raw_cmd or "\r" in raw_cmd:
+            _record(f"{context}: command must be a single line (no newlines): {raw_cmd!r}.")
+            continue
+        try:
+            tokens = shlex.split(raw_cmd)
+        except ValueError as e:
+            _record(f"{context}: invalid command {raw_cmd!r}: {e}")
+            continue
+        if not tokens or not tokens[0].strip():
+            _record(
+                f"{context}: command must start with a non-empty subcommand: {raw_cmd!r}."
+            )
+            continue
+        shell_op = _find_unquoted_shell_syntax(raw_cmd)
+        if shell_op is not None:
+            _record(
+                f"{context}: unsupported unquoted shell syntax {shell_op!r} in {raw_cmd!r} "
+                "(no shell is invoked; quote literal values or split into separate commands)."
+            )
+            continue
+        if tokens[0] in forbidden:
+            _record(
+                f"{context}: command must not start with {tokens[0]!r} "
+                f"(it is prepended automatically): {raw_cmd!r}."
+            )
+            continue
+        parsed.append(tokens)
+    return parsed
+
+
 def _parse_target_key(key: str) -> tuple[str, str | None]:
     parts = key.split("/")
     if len(parts) == 1:
@@ -1033,29 +1132,25 @@ def load_manifest(manifest_path: Path) -> Manifest:
     if not isinstance(raw_default_cli, str) or not raw_default_cli.strip():
         raise ValueError("[docker].default_cli must be a non-empty string.")
     default_cli = raw_default_cli.strip()
-    raw_backends = _as_optional_table(raw_docker.get("web_backends"), "[docker.web_backends]")
-    web_backends: dict[str, str] = {}
-    for key, value in raw_backends.items():
-        if not key.strip() or key != key.strip():
-            raise ValueError(
-                f"[docker.web_backends]: invalid key {key!r}; "
-                "must be a non-empty string without surrounding whitespace."
-            )
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError(f"[docker.web_backends].{key} must be a non-empty string.")
-        web_backends[key] = value.strip()
     docker_cfg = DockerConfig(
         command=docker_cmd,
         default_cli=default_cli,
-        web_backends=web_backends,
     )
 
     # Parse [defaults]
+    command_errors: list[str] = []
+    base_forbidden_leading: set[str] = {docker_cmd[0], Path(docker_cmd[0]).name, default_cli}
     raw_defaults = _as_optional_table(data.get("defaults"), "[defaults]")
     _check_unknown_keys(raw_defaults, ALLOWED_DEFAULTS_KEYS, "[defaults]")
     default_patches = _validate_patch_filenames(
-        _as_optional_str_list(raw_defaults.get("all"), "[defaults].all"),
-        "[defaults].all",
+        _as_optional_str_list(raw_defaults.get("patches"), "[defaults].patches"),
+        "[defaults].patches",
+    )
+    default_commands = _parse_command_list(
+        raw_defaults.get("commands"),
+        "[defaults].commands",
+        forbidden_leading=base_forbidden_leading,
+        errors=command_errors,
     )
 
     # Parse [targets]
@@ -1064,12 +1159,23 @@ def load_manifest(manifest_path: Path) -> Manifest:
         raise ValueError("[targets] must be a non-empty table.")
 
     targets: list[Target] = []
-    for target_key, raw_patches in raw_targets.items():
+    for target_key, raw_target in raw_targets.items():
         instance, profile = _parse_target_key(target_key)
         target_context = f'[targets."{target_key}"]'
+        target_table = _as_table(raw_target, target_context)
+        _check_unknown_keys(target_table, ALLOWED_TARGET_KEYS, target_context)
         target_patches = _validate_patch_filenames(
-            _as_str_list(raw_patches, target_context),
-            target_context,
+            _as_optional_str_list(target_table.get("patches"), f"{target_context}.patches"),
+            f"{target_context}.patches",
+        )
+        target_forbidden = (
+            base_forbidden_leading if profile is None else base_forbidden_leading | {profile}
+        )
+        target_commands = _parse_command_list(
+            target_table.get("commands"),
+            f"{target_context}.commands",
+            forbidden_leading=target_forbidden,
+            errors=command_errors,
         )
         container = f"hermes-{instance}"
         if profile is None:
@@ -1090,7 +1196,16 @@ def load_manifest(manifest_path: Path) -> Manifest:
                 container=container,
                 cli=cli,
                 patches=[*default_patches, *target_patches],
+                commands=[list(cmd) for cmd in (*default_commands, *target_commands)],
             )
+        )
+
+    if command_errors:
+        if len(command_errors) == 1:
+            raise ValueError(command_errors[0])
+        raise ValueError(
+            "Invalid command(s) in manifest:\n"
+            + "\n".join(f"  - {msg}" for msg in command_errors)
         )
 
     return Manifest(
@@ -1210,17 +1325,19 @@ def validate_manifest(
         report_parse_errors=report_parse_errors,
     )
 
+    unique_commands = {tuple(cmd) for target in targets for cmd in target.commands}
     total_errors = manifest_errors + invalid_patches
     if invalid_patches and not report_parse_errors:
         print(
-            f"Validated {len(targets)} target(s) and {len(parsed_cache)} valid patch file(s) "
+            f"Validated {len(targets)} target(s), {len(parsed_cache)} valid patch file(s), "
+            f"and {len(unique_commands)} command(s) "
             f"({manifest_errors} manifest error(s), {invalid_patches} invalid patch file(s) "
             "— see lint output below)."
         )
     else:
         print(
-            f"Validated {len(targets)} target(s) and {len(parsed_cache)} patch file(s) "
-            f"({total_errors} error(s))."
+            f"Validated {len(targets)} target(s), {len(parsed_cache)} patch file(s), "
+            f"and {len(unique_commands)} command(s) ({total_errors} error(s))."
         )
 
     if show_unreferenced:
@@ -1336,19 +1453,17 @@ def run_update_skills(manifest: Manifest, targets: list[Target], dry_run: bool =
     return _run_docker_commands(commands, dry_run=dry_run)
 
 
-def run_set_web_backends(manifest: Manifest, targets: list[Target], dry_run: bool = False) -> int:
-    print("=== Configuring web backends ===")
-    if not manifest.docker.web_backends:
-        print("No [docker.web_backends] configured in manifest.")
-        return 0
-
+def run_exec_commands(manifest: Manifest, targets: list[Target], dry_run: bool = False) -> int:
+    print("=== Executing Hermes commands ===")
     commands: list[tuple[str, list[str]]] = []
     for t in targets:
-        for key, value in manifest.docker.web_backends.items():
-            config_key = key if "." in key else f"web.{key}"
+        for cmd_args in t.commands:
             commands.append(
-                (t.name, [*manifest.docker.command, t.container, t.cli, "config", "set", config_key, value])
+                (t.name, [*manifest.docker.command, t.container, t.cli, *cmd_args])
             )
+    if not commands:
+        print("No commands configured for the selected target(s).")
+        return 0
     return _run_docker_commands(commands, dry_run=dry_run)
 
 
@@ -1373,10 +1488,10 @@ def build_parser() -> argparse.ArgumentParser:
             "    python3 %(prog)s --apply-patches --manifest custom.toml               # Use a custom manifest file\n"
             "\n"
             "  Docker maintenance (runs 'docker exec' on running containers):\n"
+            "    python3 %(prog)s --exec-commands                                      # Run manifest Hermes commands\n"
             "    python3 %(prog)s --update-skills                                      # Update skills for all targets\n"
-            "    python3 %(prog)s --set-web-backends                                   # Set web search/extract backends\n"
-            "    python3 %(prog)s --apply-patches --update-skills                      # Patches, then skills\n"
-            "    python3 %(prog)s --all                                                # Patches, skills, and backends\n"
+            "    python3 %(prog)s --apply-patches --exec-commands                      # Patches, then commands\n"
+            "    python3 %(prog)s --all                                                # Patches, commands, and skills\n"
             "    python3 %(prog)s --all --only samantha --dry-run                      # Preview all for one target\n"
             "\n"
             "  Validation mode (manifest checks and Markdown patch linting):\n"
@@ -1386,16 +1501,16 @@ def build_parser() -> argparse.ArgumentParser:
             "    python3 %(prog)s --validate patch-soul-*.md                           # Lint multiple patch files"
         ),
         usage=(
-            "%(prog)s [--manifest PATH] [--apply-patches] [--update-skills]\n"
-            "                        [--set-web-backends] [--all] [--only TARGET]\n"
+            "%(prog)s [--manifest PATH] [--apply-patches] [--exec-commands]\n"
+            "                        [--update-skills] [--all] [--only TARGET]\n"
             "                        [--dry-run]\n"
             "       %(prog)s --validate [--manifest PATH] [--only TARGET]\n"
             "       %(prog)s --validate <path> [path ...]"
         ),
         epilog=(
-            "An explicit action flag is required (--apply-patches, --update-skills,\n"
-            "--set-web-backends, --all, or --validate). Combined actions stop after\n"
-            "the first failing stage (patches -> skills -> web backends). Positional\n"
+            "An explicit action flag is required (--apply-patches, --exec-commands,\n"
+            "--update-skills, --all, or --validate). Combined actions stop after\n"
+            "the first failing stage (patches -> commands -> skills). Positional\n"
             "paths are only accepted with --validate."
         ),
     )
@@ -1421,19 +1536,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Apply configuration patches from the manifest to target directories.",
     )
     manifest_group.add_argument(
+        "--exec-commands",
+        action="store_true",
+        help="Run manifest-defined Hermes CLI commands via docker exec across targeted containers/profiles.",
+    )
+    manifest_group.add_argument(
         "--update-skills",
         action="store_true",
         help="Run 'skills update' via docker exec across targeted containers/profiles.",
     )
     manifest_group.add_argument(
-        "--set-web-backends",
-        action="store_true",
-        help="Configure web search/extract backends via docker exec across targeted containers/profiles.",
-    )
-    manifest_group.add_argument(
         "--all",
         action="store_true",
-        help="Run --apply-patches, --update-skills, and --set-web-backends (stops on first failing stage).",
+        help="Run --apply-patches, --exec-commands, and --update-skills (stops on first failing stage).",
     )
     manifest_group.add_argument(
         "--only",
@@ -1476,14 +1591,14 @@ def main(argv: list[str] | None = None) -> int:
     validate_flag = cast(bool, args.validate)
     all_flag = cast(bool, args.all)
     apply_flag = cast(bool, args.apply_patches)
+    commands_flag = cast(bool, args.exec_commands)
     skills_flag = cast(bool, args.update_skills)
-    backends_flag = cast(bool, args.set_web_backends)
     dry_run_flag = cast(bool, args.dry_run)
 
     do_patches = all_flag or apply_flag
+    do_commands = all_flag or commands_flag
     do_skills = all_flag or skills_flag
-    do_backends = all_flag or backends_flag
-    has_action_flag = do_patches or do_skills or do_backends
+    has_action_flag = do_patches or do_commands or do_skills
 
     if validate_flag:
         if has_action_flag or dry_run_flag:
@@ -1497,8 +1612,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not (validate_flag or has_action_flag):
         parser.error(
-            "no action specified; pass --apply-patches, --update-skills, "
-            "--set-web-backends, --all, or --validate."
+            "no action specified; pass --apply-patches, --exec-commands, "
+            "--update-skills, --all, or --validate."
         )
 
     manifest_path = (
@@ -1551,12 +1666,12 @@ def main(argv: list[str] | None = None) -> int:
         rc = apply_patches(manifest, targets, dry_run=dry_run_flag)
         if rc != 0:
             return rc
-    if do_skills:
-        rc = run_update_skills(manifest, targets, dry_run=dry_run_flag)
+    if do_commands:
+        rc = run_exec_commands(manifest, targets, dry_run=dry_run_flag)
         if rc != 0:
             return rc
-    if do_backends:
-        rc = run_set_web_backends(manifest, targets, dry_run=dry_run_flag)
+    if do_skills:
+        rc = run_update_skills(manifest, targets, dry_run=dry_run_flag)
         if rc != 0:
             return rc
 

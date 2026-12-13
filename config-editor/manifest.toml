@@ -7,6 +7,10 @@
 #
 # Every patch is applied directly to the exact target directory (subdirectories are not scanned).
 # Only patches explicitly listed below are applied (no auto-apply by filename).
+# Each entry in `commands` is a Hermes CLI subcommand passed after `<cli>` (omit `hermes` / `<profile>`),
+# split with POSIX shell quoting (no shell is invoked), e.g.:
+#   "config set web.search_backend searxng"
+#   "skills install --category rainbowskills rainbowbreeze/rainbow-harness/manage-projects"
 
 # Base directory containing the hermes-<instance> folders (relative to this file, or absolute; supports ~).
 base_dir = "/mnt/vm-shared/volumes/hermes"
@@ -15,21 +19,22 @@ base_dir = "/mnt/vm-shared/volumes/hermes"
 command = ["docker", "exec", "--user", "1000:1000"]
 default_cli = "hermes"
 
-[docker.web_backends]
-search_backend = "searxng"
-extract_backend = "firecrawl"
-
-# Patches applied to every target listed under [targets].
+# Patches and Hermes CLI commands applied to every target (run before per-target entries).
 [defaults]
-all = [
+patches = [
   "patch-env-searxng.md",
   "patch-env-firecrawl.md",
   "patch-env-camofoxbrowser.md",
 ]
+commands = [
+  "config set web.search_backend searxng",
+  "config set web.extract_backend firecrawl",
+]
 
-# Per-target patches (applied in addition to [defaults].all).
-[targets]
-"edulogia" = [
+# Per-target configuration (both `patches` and `commands` are optional; appended after [defaults]).
+
+[targets."edulogia"]
+patches = [
   "patch-agents-edulogia.md",
   "patch-agents-brain_mainfolder.md",
   "patch-agents-instructionsinenglish.md",
@@ -43,13 +48,15 @@ all = [
   "patch-soul-measuretwice.md",
 ]
 
-"edulogia/librarian" = [
+[targets."edulogia/librarian"]
+patches = [
   # Shares school Vertex credentials
   "patch-env-google_vertex_credentials-school.md",
-  "patch-soul-replyinitalian.md"
+  "patch-soul-replyinitalian.md",
 ]
 
-"gasbuddy" = [
+[targets."gasbuddy"]
+patches = [
   "patch-agents-gasbuddy.md",
   "patch-agents-brain_mainfolder.md",
   "patch-agents-instructionsinenglish.md",
@@ -60,7 +67,8 @@ all = [
   "patch-soul-replyinitalian.md",
 ]
 
-"newsreporter" = [
+[targets."newsreporter"]
+patches = [
   "patch-agents-newsreporter.md",
   "patch-agents-brain_mainfolder.md",
   "patch-env-google_vertex_credentials-newsreporter.md",
@@ -71,7 +79,8 @@ all = [
   "patch-soul-measuretwice.md",
 ]
 
-"samantha" = [
+[targets."samantha"]
+patches = [
   "patch-agents-samantha.md",
   "patch-agents-brain_mainfolder.md",
   "patch-agents-instructionsinenglish.md",
@@ -82,7 +91,8 @@ all = [
   "patch-soul-measuretwice.md",
 ]
 
-"samantha/chronicler" = [
+[targets."samantha/chronicler"]
+patches = [
   "patch-agents-chronicler.md",
   "patch-agents-instructionsinenglish.md",
   "patch-agents-brain_mainfolder.md",
@@ -94,7 +104,8 @@ all = [
   "patch-soul-measuretwice.md",
 ]
 
-"samantha/librarian" = [
+[targets."samantha/librarian"]
+patches = [
   "patch-agents-librarian.md",
   "patch-agents-brain_mainfolder.md",
   "patch-agents-instructionsinenglish.md",
@@ -103,11 +114,12 @@ all = [
   "patch-env-brain_mainfolder.md",
   "patch-env-brain_aphorisms.md",
   "patch-env-brain_dailycogito.md",
-  "patch-soul-librarian.md", 
+  "patch-soul-librarian.md",
   "patch-soul-measuretwice.md",
 ]
 
-"school" = [
+[targets."school"]
+patches = [
   "patch-agents-school.md",
   "patch-agents-brain_mainfolder.md",
   "patch-env-google_vertex_credentials-school.md",
@@ -116,7 +128,8 @@ all = [
   "patch-soul-measuretwice.md",
 ]
 
-"school/prof-socrates" = [
+[targets."school/prof-socrates"]
+patches = [
   "patch-agents-professor.md",
   "patch-agents-prof-socrates.md",
   "patch-agents-brain_mainfolder.md",
@@ -130,7 +143,8 @@ all = [
   "patch-soul-replyinitalian.md",
 ]
 
-"yellowfamily" = [
+[targets."yellowfamily"]
+patches = [
   "patch-agents-yellowfamily.md",
   "patch-agents-brain_mainfolder.md",
   "patch-agents-instructionsinenglish.md",
