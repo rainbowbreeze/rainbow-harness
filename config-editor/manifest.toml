@@ -27,8 +27,19 @@ patches = [
   "patch-env-camofoxbrowser.md",
 ]
 commands = [
+  # Stop automatic creation of skills
+  "config set skills.creation_nudge_interval 0"
+  # Enable a better internet experience
   "config set web.search_backend searxng",
   "config set web.extract_backend firecrawl",
+  # Enable STT in Italian
+  "config set stt.enabled true",
+  "config set stt.provider local",
+  "config set stt.local.model small",
+  "config set stt.local.language it",
+  # Enable TTS in Italian, using Piper
+  "config set tts.provider piper",
+  "config set tts.piper.voice it_IT-paola-medium",
 ]
 
 # Per-target configuration (both `patches` and `commands` are optional; appended after [defaults]).
@@ -47,12 +58,18 @@ patches = [
   "patch-soul-edulogia.md",
   "patch-soul-measuretwice.md",
 ]
+commands = [
+  "config set terminal.cwd /opt/data",
+]
 
 [targets."edulogia/librarian"]
 patches = [
   # Shares school Vertex credentials
   "patch-env-google_vertex_credentials-school.md",
   "patch-soul-replyinitalian.md",
+]
+commands = [
+  "config set terminal.cwd /opt/data/profiles/librarian",
 ]
 
 [targets."gasbuddy"]
@@ -66,6 +83,9 @@ patches = [
   "patch-soul-gasbuddy.md",
   "patch-soul-replyinitalian.md",
 ]
+commands = [
+  "config set terminal.cwd /opt/data",
+]
 
 [targets."newsreporter"]
 patches = [
@@ -77,6 +97,9 @@ patches = [
   "patch-env-brain_eventsdb.md",
   "patch-soul-newsreporter.md",
   "patch-soul-measuretwice.md",
+]
+commands = [
+  "config set terminal.cwd /opt/data",
 ]
 
 [targets."samantha"]
@@ -90,6 +113,9 @@ patches = [
   "patch-soul-samantha.md",
   "patch-soul-measuretwice.md",
 ]
+commands = [
+  "config set terminal.cwd /opt/data",
+]
 
 [targets."samantha/chronicler"]
 patches = [
@@ -102,6 +128,9 @@ patches = [
   "patch-env-brain_personaldiary.md",
   "patch-soul-chronicler.md",
   "patch-soul-measuretwice.md",
+]
+commands = [
+  "config set terminal.cwd /opt/data/profiles/chronicler",
 ]
 
 [targets."samantha/librarian"]
@@ -117,6 +146,9 @@ patches = [
   "patch-soul-librarian.md",
   "patch-soul-measuretwice.md",
 ]
+commands = [
+  "config set terminal.cwd /opt/data/profiles/librarian",
+]
 
 [targets."school"]
 patches = [
@@ -126,6 +158,9 @@ patches = [
   "patch-env-brain_mainfolder.md",
   "patch-soul-school.md",
   "patch-soul-measuretwice.md",
+]
+commands = [
+  "config set terminal.cwd /opt/data",
 ]
 
 [targets."school/prof-socrates"]
@@ -142,6 +177,9 @@ patches = [
   "patch-soul-measuretwice.md",
   "patch-soul-replyinitalian.md",
 ]
+commands = [
+  "config set terminal.cwd /opt/data/profiles/prof-socrates",
+]
 
 [targets."yellowfamily"]
 patches = [
@@ -156,4 +194,7 @@ patches = [
   "patch-soul-yellowfamily.md",
   "patch-soul-measuretwice.md",
   "patch-soul-replyinitalian.md",
+]
+commands = [
+  "config set terminal.cwd /opt/data",
 ]
