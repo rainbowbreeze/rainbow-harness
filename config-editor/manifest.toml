@@ -28,7 +28,7 @@ patches = [
 ]
 commands = [
   # Stop automatic creation of skills
-  "config set skills.creation_nudge_interval 0"
+  "config set skills.creation_nudge_interval 0",
   # Enable a better internet experience
   "config set web.search_backend searxng",
   "config set web.extract_backend firecrawl",
