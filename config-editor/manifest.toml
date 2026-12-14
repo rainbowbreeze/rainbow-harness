@@ -3,11 +3,11 @@
 #
 # Target keys map directly to directories and Docker containers:
 #   "<instance>"           -> <base_dir>/hermes-<instance>                    (container: hermes-<instance>, cli: hermes)
-#   "<instance>/<profile>" -> <base_dir>/hermes-<instance>/profiles/<profile> (container: hermes-<instance>, cli: <profile>)
+#   "<instance>/<profile>" -> <base_dir>/hermes-<instance>/profiles/<profile> (container: hermes-<instance>, cli: hermes -p <profile>)
 #
 # Every patch is applied directly to the exact target directory (subdirectories are not scanned).
 # Only patches explicitly listed below are applied (no auto-apply by filename).
-# Each entry in `commands` is a Hermes CLI subcommand passed after `<cli>` (omit `hermes` / `<profile>`),
+# Each entry in `commands` is a Hermes CLI subcommand passed after `<cli>` (omit `hermes` and `-p <profile>`),
 # split with POSIX shell quoting (no shell is invoked), e.g.:
 #   "config set web.search_backend searxng"
 #   "skills install --category rainbowskills rainbowbreeze/rainbow-harness/manage-projects"

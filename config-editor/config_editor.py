@@ -89,7 +89,7 @@ class Target:
     raw_dir: str
     directory: Path
     container: str
-    cli: str
+    cli: list[str]
     patches: list[str]
     commands: list[list[str]]
 
@@ -1168,22 +1168,19 @@ def load_manifest(manifest_path: Path) -> Manifest:
             _as_optional_str_list(target_table.get("patches"), f"{target_context}.patches"),
             f"{target_context}.patches",
         )
-        target_forbidden = (
-            base_forbidden_leading if profile is None else base_forbidden_leading | {profile}
-        )
         target_commands = _parse_command_list(
             target_table.get("commands"),
             f"{target_context}.commands",
-            forbidden_leading=target_forbidden,
+            forbidden_leading=base_forbidden_leading,
             errors=command_errors,
         )
         container = f"hermes-{instance}"
         if profile is None:
             rel_target = Path(f"hermes-{instance}")
-            cli = docker_cfg.default_cli
+            cli = [docker_cfg.default_cli]
         else:
             rel_target = Path(f"hermes-{instance}") / "profiles" / profile
-            cli = profile
+            cli = [docker_cfg.default_cli, "-p", profile]
 
         raw_dir = (raw_base_path / rel_target).as_posix()
         targets.append(
@@ -1447,7 +1444,7 @@ def _run_docker_commands(commands: list[tuple[str, list[str]]], dry_run: bool = 
 def run_update_skills(manifest: Manifest, targets: list[Target], dry_run: bool = False) -> int:
     print("=== Updating Hermes skills ===")
     commands: list[tuple[str, list[str]]] = [
-        (t.name, [*manifest.docker.command, t.container, t.cli, "skills", "update"])
+        (t.name, [*manifest.docker.command, t.container, *t.cli, "skills", "update"])
         for t in targets
     ]
     return _run_docker_commands(commands, dry_run=dry_run)
@@ -1459,7 +1456,7 @@ def run_exec_commands(manifest: Manifest, targets: list[Target], dry_run: bool =
     for t in targets:
         for cmd_args in t.commands:
             commands.append(
-                (t.name, [*manifest.docker.command, t.container, t.cli, *cmd_args])
+                (t.name, [*manifest.docker.command, t.container, *t.cli, *cmd_args])
             )
     if not commands:
         print("No commands configured for the selected target(s).")
