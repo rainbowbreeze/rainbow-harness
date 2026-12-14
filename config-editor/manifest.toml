@@ -35,11 +35,13 @@ commands = [
   # Disable telemetry
   "config set telemetry.shared_metrics.enabled false",
   # Enable STT in Italian
+  "pm install --extra stt-whisper",
   "config set stt.enabled true",
   "config set stt.provider local",
   "config set stt.local.model small",
   "config set stt.local.language it",
   # Enable TTS in Italian, using Piper
+  "pm install --extra piper",
   "config set tts.provider piper",
   "config set tts.piper.voice it_IT-paola-medium",
   # Gemini 4 Neon model
