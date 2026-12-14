@@ -35,13 +35,11 @@ commands = [
   # Disable telemetry
   "config set telemetry.shared_metrics.enabled false",
   # Enable STT in Italian
-  "pm install --extra stt-whisper",
   "config set stt.enabled true",
   "config set stt.provider local",
   "config set stt.local.model small",
   "config set stt.local.language it",
   # Enable TTS in Italian, using Piper
-  "pm install --extra piper",
   "config set tts.provider piper",
   "config set tts.piper.voice it_IT-paola-medium",
   # Gemini 4 Neon model
@@ -75,6 +73,9 @@ commands = [
   "config set terminal.cwd /opt/data",
   "config set model.default google/gemini-4-neon",
   "config set model.provider vertex",
+  # Install necessary packages for STT and TTS
+  "pm install --extra stt-whisper",
+  "pm install --extra piper",
 ]
 
 [targets."edulogia/librarian"]
@@ -104,6 +105,9 @@ commands = [
   "config set terminal.cwd /opt/data",
   "config set model.default google/gemini-4-hydrogen",
   "config set model.provider vertex",
+  # Install necessary packages for STT and TTS
+  "pm install --extra stt-whisper",
+  "pm install --extra piper",
 ]
 
 [targets."newsreporter"]
@@ -121,6 +125,9 @@ commands = [
   "config set terminal.cwd /opt/data",
   "config set model.default google/gemini-4-hydrogen",
   "config set model.provider vertex",
+  # Install necessary packages for STT and TTS
+  "pm install --extra stt-whisper",
+  "pm install --extra piper",
 ]
 
 [targets."samantha"]
@@ -138,6 +145,9 @@ commands = [
   "config set terminal.cwd /opt/data",
   "config set model.default google/gemini-4-neon",
   "config set model.provider vertex",
+  # Install necessary packages for STT and TTS
+  "pm install --extra stt-whisper",
+  "pm install --extra piper",
 ]
 
 [targets."samantha/chronicler"]
@@ -190,6 +200,9 @@ commands = [
   "config set terminal.cwd /opt/data",
   "config set model.default google/gemini-4-hydrogen",
   "config set model.provider vertex",
+  # Install necessary packages for STT and TTS
+  "pm install --extra stt-whisper",
+  "pm install --extra piper",
 ]
 
 [targets."school/prof-socrates"]
@@ -230,4 +243,7 @@ commands = [
   "config set terminal.cwd /opt/data",
   "config set model.default google/gemini-4-hydrogen",
   "config set model.provider vertex",
+  # Install necessary packages for STT and TTS
+  "pm install --extra stt-whisper",
+  "pm install --extra piper",
 ]
