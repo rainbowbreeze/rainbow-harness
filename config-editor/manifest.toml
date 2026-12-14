@@ -32,6 +32,8 @@ commands = [
   # Enable a better internet experience
   "config set web.search_backend searxng",
   "config set web.extract_backend firecrawl",
+  # Disable telemetry
+  "config set telemetry.shared_metrics.enabled false",
   # Enable STT in Italian
   "config set stt.enabled true",
   "config set stt.provider local",
