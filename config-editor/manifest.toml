@@ -42,6 +42,15 @@ commands = [
   # Enable TTS in Italian, using Piper
   "config set tts.provider piper",
   "config set tts.piper.voice it_IT-paola-medium",
+  # Gemini 4 Neon model
+  "config set model_aliases.neon.model google/gemini-4-neon",
+  "config set model_aliases.neon.provider vertex",
+  # Gemini 4 Carbon model
+  "config set model_aliases.carbon.model google/gemini-4-carbon",
+  "config set model_aliases.carbon.provider vertex",
+  # Gemini 4 hydrogen model
+  "config set model_aliases.hydrogen.model google/gemini-4-hydrogen",
+  "config set model_aliases.hydrogen.provider vertex",
 ]
 
 # Per-target configuration (both `patches` and `commands` are optional; appended after [defaults]).
