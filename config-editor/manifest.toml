@@ -71,6 +71,8 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data",
+  "config set model.default google/gemini-4-neon",
+  "config set model.provider: vertex",
 ]
 
 [targets."edulogia/librarian"]
@@ -81,6 +83,8 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data/profiles/librarian",
+  "config set model.default google/gemini-4-hydrogen",
+  "config set model.provider: vertex",
 ]
 
 [targets."gasbuddy"]
@@ -96,6 +100,8 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data",
+  "config set model.default google/gemini-4-hydrogen",
+  "config set model.provider: vertex",
 ]
 
 [targets."newsreporter"]
@@ -111,6 +117,8 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data",
+  "config set model.default google/gemini-4-hydrogen",
+  "config set model.provider: vertex",
 ]
 
 [targets."samantha"]
@@ -126,6 +134,8 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data",
+  "config set model.default google/gemini-4-neon",
+  "config set model.provider: vertex",
 ]
 
 [targets."samantha/chronicler"]
@@ -142,6 +152,8 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data/profiles/chronicler",
+  "config set model.default google/gemini-4-hydrogen",
+  "config set model.provider: vertex",
 ]
 
 [targets."samantha/librarian"]
@@ -159,6 +171,8 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data/profiles/librarian",
+  "config set model.default google/gemini-4-hydrogen",
+  "config set model.provider: vertex",
 ]
 
 [targets."school"]
@@ -172,6 +186,8 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data",
+  "config set model.default google/gemini-4-hydrogen",
+  "config set model.provider: vertex",
 ]
 
 [targets."school/prof-socrates"]
@@ -190,6 +206,8 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data/profiles/prof-socrates",
+  "config set model.default google/gemini-4-hydrogen",
+  "config set model.provider: vertex",
 ]
 
 [targets."yellowfamily"]
@@ -208,4 +226,6 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data",
+  "config set model.default google/gemini-4-hydrogen",
+  "config set model.provider: vertex",
 ]
