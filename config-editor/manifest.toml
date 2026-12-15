@@ -39,9 +39,11 @@ commands = [
   "config set stt.provider local",
   "config set stt.local.model small",
   "config set stt.local.language it",
-  # Enable TTS in Italian, using Piper
+  # Configure TTS in Italian, using Piper, but keep it disabled
   "config set tts.provider piper",
   "config set tts.piper.voice it_IT-paola-medium",
+  "config set voice.auto_tts false",
+  "config set voice.auto_tts_mode voice_only",
   # Gemini 3 model settings
   "config set model_aliases.flash.model google/gemini-3-flash-preview",
   "config set model_aliases.flash.provider vertex",
@@ -52,10 +54,10 @@ commands = [
   "config set model_aliases.pro.model google/gemini-3.1-pro-preview",
   "config set model_aliases.pro.provider vertex",
   # Gemini 4 model settings
-  "config set model_aliases.neon.model google/gemini-4-neon",
-  "config set model_aliases.neon.provider vertex",
   "config set model_aliases.carbon.model google/gemini-4-carbon",
   "config set model_aliases.carbon.provider vertex",
+  "config set model_aliases.neon.model google/gemini-4-neon",
+  "config set model_aliases.neon.provider vertex",
   "config set model_aliases.hydrogen.model google/gemini-4-hydrogen",
   "config set model_aliases.hydrogen.provider vertex",
 ]
