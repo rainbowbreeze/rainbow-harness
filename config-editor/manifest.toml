@@ -60,6 +60,7 @@ commands = [
   "config set model_aliases.neon.provider vertex",
   "config set model_aliases.hydrogen.model google/gemini-4-hydrogen",
   "config set model_aliases.hydrogen.provider vertex",
+
   # Retention of chats
   # default: false
   "config set sessions.auto_prune true",
@@ -71,6 +72,9 @@ commands = [
   "config set sessions.min_vacuum_interval_days 30",
   # minimum hours between prune sweeps
   "config set sessions.min_interval_hours 24", 
+
+  # Curator disable
+  "config set curator.enabled false", 
 ]
 
 # Per-target configuration (both `patches` and `commands` are optional; appended after [defaults]).
