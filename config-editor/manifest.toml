@@ -27,39 +27,50 @@ patches = [
   "patch-env-camofoxbrowser.md",
 ]
 commands = [
-  # Stop automatic creation of skills
-  "config set skills.creation_nudge_interval 0",
-  # Enable a better internet experience
-  "config set web.search_backend searxng",
-  "config set web.extract_backend firecrawl",
-  # Disable telemetry
-  "config set telemetry.shared_metrics.enabled false",
-  # Enable STT in Italian
-  "config set stt.enabled true",
-  "config set stt.provider local",
-  "config set stt.local.model small",
-  "config set stt.local.language it",
-  # Configure TTS in Italian, using Piper, but keep it disabled
-  "config set tts.provider piper",
-  "config set tts.piper.voice it_IT-paola-medium",
-  "config set voice.auto_tts false",
-  "config set voice.auto_tts_mode voice_only",
-  # Gemini 3 model settings
-  "config set model_aliases.flash.model google/gemini-3-flash-preview",
-  "config set model_aliases.flash.provider vertex",
-  "config set model_aliases.flash-35.model google/gemini-3.5-flash",
-  "config set model_aliases.flash-35.provider vertex",
-  "config set model_aliases.lite.model google/gemini-3.1-flash-lite",
-  "config set model_aliases.lite.provider vertex",
-  "config set model_aliases.pro.model google/gemini-3.1-pro-preview",
-  "config set model_aliases.pro.provider vertex",
-  # Gemini 4 model settings
-  "config set model_aliases.carbon.model google/gemini-4-carbon",
-  "config set model_aliases.carbon.provider vertex",
-  "config set model_aliases.neon.model google/gemini-4-neon",
-  "config set model_aliases.neon.provider vertex",
-  "config set model_aliases.hydrogen.model google/gemini-4-hydrogen",
-  "config set model_aliases.hydrogen.provider vertex",
+#  # Stop automatic creation of skills
+#  "config set skills.creation_nudge_interval 0",
+#  # Enable a better internet experience
+#  "config set web.search_backend searxng",
+#  "config set web.extract_backend firecrawl",
+#  # Disable telemetry
+#  "config set telemetry.shared_metrics.enabled false",
+#  # Enable STT in Italian
+#  "config set stt.enabled true",
+#  "config set stt.provider local",
+#  "config set stt.local.model small",
+#  "config set stt.local.language it",
+#  # Configure TTS in Italian, using Piper, but keep it disabled
+#  "config set tts.provider piper",
+#  "config set tts.piper.voice it_IT-paola-medium",
+#  "config set voice.auto_tts false",
+#  "config set voice.auto_tts_mode voice_only",
+#  # Gemini 3 model settings
+#  "config set model_aliases.flash.model google/gemini-3-flash-preview",
+#  "config set model_aliases.flash.provider vertex",
+#  "config set model_aliases.flash-35.model google/gemini-3.5-flash",
+#  "config set model_aliases.flash-35.provider vertex",
+#  "config set model_aliases.lite.model google/gemini-3.1-flash-lite",
+#  "config set model_aliases.lite.provider vertex",
+#  "config set model_aliases.pro.model google/gemini-3.1-pro-preview",
+#  "config set model_aliases.pro.provider vertex",
+#  # Gemini 4 model settings
+#  "config set model_aliases.carbon.model google/gemini-4-carbon",
+#  "config set model_aliases.carbon.provider vertex",
+#  "config set model_aliases.neon.model google/gemini-4-neon",
+#  "config set model_aliases.neon.provider vertex",
+#  "config set model_aliases.hydrogen.model google/gemini-4-hydrogen",
+#  "config set model_aliases.hydrogen.provider vertex",
+  # Retention of chats
+  # default: false
+  "config set sessions.auto_prune true",
+  # whole number >= 0; default: 90
+  "config set sessions.retention_days 90",
+  # reclaim disk space after a pruning sweep
+  "config set sessions.vacuum_after_prune true",
+  # minimum days between SQLite VACUUMs
+  "config set sessions.min_vacuum_interval_days 30",
+  # minimum hours between prune sweeps
+  "config set sessions.min_interval_hours 24", 
 ]
 
 # Per-target configuration (both `patches` and `commands` are optional; appended after [defaults]).
@@ -134,6 +145,8 @@ commands = [
   "config set terminal.cwd /opt/data",
   "config set model.default google/gemini-4-hydrogen",
   "config set model.provider vertex",
+  # whole number >= 0; default: 90
+  "config set sessions.retention_days 30",
   # Install necessary packages for STT and TTS
   "pm install --extra stt-whisper",
   "pm install --extra piper",
