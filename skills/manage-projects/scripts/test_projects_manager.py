@@ -15,8 +15,10 @@ class TestProjectsManager(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name) / "projects"
-        self.env = os.environ.copy()
-        self.env["BRAIN_PROJECTS_PATH"] = str(self.root)
+        self.env = {
+            "PATH": os.defpath,
+            "BRAIN_PROJECTS_PATH": str(self.root),
+        }
         self.script = str(Path(__file__).resolve().parent / "projects_manager.py")
         self.today = datetime.now().strftime("%Y-%m-%d")
 
@@ -33,8 +35,7 @@ class TestProjectsManager(unittest.TestCase):
         )
 
     def test_missing_env_var_fails_gracefully(self):
-        env_without = {k: v for k, v in self.env.items() if k != "BRAIN_PROJECTS_PATH"}
-        res = self.run_cli("init", env=env_without)
+        res = self.run_cli("init", env={"PATH": os.defpath})
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("BRAIN_PROJECTS_PATH", res.stderr)
 
