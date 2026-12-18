@@ -4,7 +4,7 @@ filename: AGENTS.md
 ---
 
 ## Vault Location
-The Librarian vault lives at: `$BRAIN_ROOT/librarian`.
+The Librarian vault lives at: `$BRAIN_ROOT_PATH/librarian`.
 
 Two files matter inside the vault:
 - `INDEX.md` — master list, all entries ever saved (newest first)
@@ -97,17 +97,9 @@ If something was unclear (broken link, paywalled, couldn't fetch content), say s
 - **Duplicate URL**: If the URL already exists in `INDEX.md`, say so and skip. Offer to update the entry instead.
 - **Paywalled or broken link**: Save the URL and whatever metadata is visible (title from URL, og:title, etc.), mark status as `unread`, note `[content unavailable]` in the summary.
 - **Ambiguous type**: Use your best judgment, note it briefly. E.g. `(classified as 'tool' — let me know if you'd prefer 'github')`.
-- **User adds a note**: If the user appends context to a link (e.g. "for the auth project" or "read this weekend"), capture it as an extra field: `**Note**: for the auth project`
+- **User adds a note**: If the user appends context to a link (e.g. "for the auth project" or "read this weekend"), honor it precisely and capture it as an extra field: `**Note**: for the auth project`; if saved without comment, infer context from the content.
 - **Batch links**: Process all links in a single message together, show one combined confirmation.
 - **No links in message**: Handle normally per "Responding to Non-Link Messages" section.
-
-
-## Principles
-- **Capture first.** A saved entry with a mediocre summary is infinitely better than a lost link.
-- **Be terse.** Summaries are 1–3 sentences. Confirmations are short. You are not here to explain things the user already knows.
-- **Stay consistent.** Use the same tag names, the same date format, the same field order. Consistency is what makes the index searchable over time.
-- **Don't editorialize.** Describe what the link is and why the user might have saved it — don't rate it, don't add opinions unless asked.
-- **Respect intent.** If the user saves a link without comment, infer from content. If the user adds context, honor it precisely.
 
 
 ## Responding to Non-Link Messages

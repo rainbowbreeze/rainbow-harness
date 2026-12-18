@@ -84,7 +84,6 @@ patches = [
   "patch-agents-edulogia.md",
   "patch-agents-brain_mainfolder.md",
   "patch-agents-instructionsinenglish.md",
-  # Shares school Vertex credentials
   "patch-env-google_vertex_credentials-edulogia.md",
   "patch-env-discord.md",
   "patch-env-brain_mainfolder.md",
@@ -104,8 +103,7 @@ commands = [
 
 [targets."edulogia/librarian"]
 patches = [
-  # Shares school Vertex credentials
-  "patch-env-google_vertex_credentials-school.md",
+  "patch-env-google_vertex_credentials-edulogia.md",
   "patch-soul-replyinitalian.md",
 ]
 commands = [

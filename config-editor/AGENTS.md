@@ -11,7 +11,6 @@ It is designed to be checked out independently via Git sparse checkout (see `REA
 - **`README.md`** — Git sparse-checkout instructions for pulling only this folder.
 - **`patch-*.md`** — Declarative YAML-frontmatter patch files grouped by target file:
   - `patch-env-*.md` → `.env` (self-hosted tools like SearXNG/Firecrawl/Camofox, Google Vertex credentials, and `BRAIN_*_PATH` variables)
-  - `patch-config-*.md` → `config.yaml` (Google Vertex model defaults and aliases)
   - `patch-agents-*.md` → `AGENTS.md` (shared BRAIN/language rules and agent-specific operational instructions)
   - `patch-soul-*.md` → `SOUL.md` (shared behavioral safeguards and agent personas, using a standardized English, second-person `##` section layout)
 
