@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """Deterministic CLI manager for the manage-projects skill."""
 
+from __future__ import annotations
+
 import argparse
+from collections.abc import Sequence
+from datetime import datetime
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import sys
+from typing import Final, Literal, NoReturn, TypedDict
 import unicodedata
-from datetime import datetime
-from pathlib import Path
 
 
-PROJECTS_INDEX_HEADER = """# Projects Index
+PROJECTS_INDEX_HEADER: Final[str] = """# Projects Index
 
 | Project Slug | Status | Description | Project Folder |
 |---|---|---|---|
@@ -20,19 +24,79 @@ PROJECTS_INDEX_HEADER = """# Projects Index
 ## Project Types
 """
 
-SLUG_PATTERN = re.compile(r"^[0-9]{6}-[a-z0-9][a-z0-9_-]*$")
-TYPE_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-DATE_PREFIX_PATTERN = re.compile(r"^(?:\d{8}|\d{4}-\d{2}-\d{2})[-_]+")
+SLUG_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[0-9]{6}-[a-z0-9][a-z0-9_-]*$")
+TYPE_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+DATE_PREFIX_PATTERN: Final[re.Pattern[str]] = re.compile(r"^(?:\d{8}|\d{4}-\d{2}-\d{2})[-_]+")
+
+CommandName = Literal[
+    "init",
+    "list",
+    "create",
+    "archive",
+    "reactivate",
+    "log",
+    "save-resource",
+    "save-meeting",
+]
+ProjectStatus = Literal["active", "archived"]
 
 
-def die(message: str) -> None:
+class ProjectRow(TypedDict):
+    slug: str
+    status: str
+    description: str
+    folder: str
+
+
+class ProjectInfo(TypedDict):
+    slug: str
+    name: str
+    status: str
+    type: str
+    description: str
+    start_date: str
+    target_date: str
+    folder: str
+    readme_path: str
+    in_index: bool
+    meetings: list[str]
+
+
+class ProjectArgs(argparse.Namespace):
+    command: CommandName
+    include_archived: bool
+    name: str | None
+    description: str
+    type: str
+    start_date: str | None
+    target_date: str | None
+    status: ProjectStatus
+    slug: str | None
+    short_description: str | None
+    log: str | None
+    allow_new_type: bool
+    entry: str
+    meeting_note: str | None
+    source: str
+    date: str | None
+    link_label: str | None
+    title: str
+    attendee: list[str]
+    summary: str
+    body: str | None
+    body_file: str | None
+    transcript_file: str | None
+    merge_file: str | None
+
+
+def die(message: str) -> NoReturn:
     """Print an error message to stderr and exit with code 1."""
     print(f"Error: {message}", file=sys.stderr)
     sys.exit(1)
 
 
 def get_projects_root() -> Path:
-    """Resolve BRAIN_PROJECTS_PATH dynamically from the environment."""
+    """Resolve ${BRAIN_PROJECTS_PATH} dynamically from the environment."""
     raw = os.environ.get("BRAIN_PROJECTS_PATH", "").strip()
     if not raw:
         die(
@@ -54,8 +118,7 @@ def slugify(text: str) -> str:
     """Convert arbitrary text to an ASCII lowercase kebab-case slug."""
     normalized = unicodedata.normalize("NFKD", text)
     ascii_text = normalized.encode("ascii", "ignore").decode("ascii")
-    slug = re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
-    return slug
+    return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
 
 
 def normalize_type(value: str) -> str:
@@ -95,7 +158,7 @@ def first_sentence(text: str) -> str:
     return sanitize_table_cell(sentence)
 
 
-def parse_frontmatter(readme_path: Path) -> dict:
+def parse_frontmatter(readme_path: Path) -> dict[str, str]:
     """Parse simple key: value YAML frontmatter from a project's README.md."""
     if not readme_path.is_file():
         return {}
@@ -103,7 +166,7 @@ def parse_frontmatter(readme_path: Path) -> dict:
     if not text.startswith("---"):
         return {}
     lines = text.splitlines()
-    end_idx = None
+    end_idx: int | None = None
     for i in range(1, len(lines)):
         if lines[i].strip() == "---":
             end_idx = i
@@ -111,7 +174,7 @@ def parse_frontmatter(readme_path: Path) -> dict:
     if end_idx is None:
         return {}
 
-    data = {}
+    data: dict[str, str] = {}
     for line in lines[1:end_idx]:
         stripped = line.strip()
         if not stripped or stripped.startswith("#") or ":" not in stripped:
@@ -140,7 +203,7 @@ def update_frontmatter_field(readme_path: Path, key: str, value: str, quoted: bo
     if not lines or lines[0].strip() != "---":
         die(f"{readme_path} does not start with valid YAML frontmatter.")
 
-    end_idx = None
+    end_idx: int | None = None
     for i in range(1, len(lines)):
         if lines[i].strip() == "---":
             end_idx = i
@@ -185,12 +248,12 @@ def append_log_entry(readme_path: Path, entry: str, meeting_note: str | None = N
     return log_line
 
 
-def parse_projects_index(index_path: Path) -> tuple[list[dict], list[str], bool]:
+def parse_projects_index(index_path: Path) -> tuple[list[ProjectRow], list[str], bool]:
     """Parse projects.md into (rows, project_types, has_types_section)."""
     text = index_path.read_text(encoding="utf-8")
     lines = text.splitlines()
 
-    rows: list[dict] = []
+    rows: list[ProjectRow] = []
     project_types: list[str] = []
     has_types_section = False
     in_types_section = False
@@ -235,7 +298,7 @@ def parse_projects_index(index_path: Path) -> tuple[list[dict], list[str], bool]
     return rows, project_types, has_types_section
 
 
-def write_projects_index(index_path: Path, rows: list[dict], project_types: list[str]) -> None:
+def write_projects_index(index_path: Path, rows: Sequence[ProjectRow], project_types: Sequence[str]) -> None:
     """Deterministically serialize projects.md with table and ## Project Types."""
     out = [
         "# Projects Index",
@@ -251,7 +314,7 @@ def write_projects_index(index_path: Path, rows: list[dict], project_types: list
         out.append(f"| [{slug}]({folder}) | {status} | {desc} | {folder} |")
 
     out.extend(["", "## Project Types"])
-    seen = set()
+    seen: set[str] = set()
     for ptype in project_types:
         cleaned = slugify(ptype)
         if cleaned and cleaned not in seen:
@@ -281,7 +344,7 @@ def discover_disk_types(root: Path) -> list[str]:
 
 
 def ensure_bootstrapped(root: Path) -> list[str]:
-    """Ensure BRAIN_PROJECTS_PATH, archive/, and projects.md (with ## Project Types) exist."""
+    """Ensure ${BRAIN_PROJECTS_PATH}, archive/, and projects.md (with ## Project Types) exist."""
     created: list[str] = []
     if not root.exists():
         root.mkdir(parents=True, exist_ok=True)
@@ -297,7 +360,7 @@ def ensure_bootstrapped(root: Path) -> list[str]:
         index_path.write_text(PROJECTS_INDEX_HEADER, encoding="utf-8")
         created.append(str(index_path))
     else:
-        rows, types, has_types = parse_projects_index(index_path)
+        rows, _types, has_types = parse_projects_index(index_path)
         if not has_types:
             seeded = discover_disk_types(root)
             write_projects_index(index_path, rows, seeded)
@@ -341,7 +404,7 @@ def upsert_section_bullet(
     text = readme_path.read_text(encoding="utf-8")
     lines = text.splitlines()
 
-    sec_idx = None
+    sec_idx: int | None = None
     for i, line in enumerate(lines):
         if line.strip() == section_heading:
             sec_idx = i
@@ -384,7 +447,7 @@ def upsert_section_bullet(
 # --- Subcommand Handlers ---
 
 
-def cmd_init(_args: argparse.Namespace) -> None:
+def cmd_init(_args: ProjectArgs) -> None:
     root = get_projects_root()
     created = ensure_bootstrapped(root)
     print(
@@ -400,13 +463,13 @@ def cmd_init(_args: argparse.Namespace) -> None:
     )
 
 
-def cmd_list(args: argparse.Namespace) -> None:
+def cmd_list(args: ProjectArgs) -> None:
     root = get_projects_root()
     ensure_bootstrapped(root)
     index_path = root / "projects.md"
     rows, project_types, _ = parse_projects_index(index_path)
 
-    rows_by_slug = {r["slug"]: r for r in rows}
+    rows_by_slug: dict[str, ProjectRow] = {r["slug"]: r for r in rows}
 
     disk_active = sorted(
         entry.name
@@ -414,15 +477,15 @@ def cmd_list(args: argparse.Namespace) -> None:
         if entry.is_dir() and entry.name != "archive" and not entry.name.startswith(".")
     )
     archive_dir = root / "archive"
-    disk_archived = sorted(
-        entry.name
-        for entry in archive_dir.iterdir()
-        if entry.is_dir() and not entry.name.startswith(".")
-    ) if archive_dir.is_dir() else []
+    disk_archived = (
+        sorted(entry.name for entry in archive_dir.iterdir() if entry.is_dir() and not entry.name.startswith("."))
+        if archive_dir.is_dir()
+        else []
+    )
 
     missing_from_index = [s for s in disk_active if s not in rows_by_slug]
-    stale_in_index = []
-    status_mismatches = []
+    stale_in_index: list[str] = []
+    status_mismatches: list[str] = []
 
     for row in rows:
         slug = row["slug"]
@@ -433,25 +496,29 @@ def cmd_list(args: argparse.Namespace) -> None:
         elif in_active and row["status"].lower() == "archived":
             status_mismatches.append(f"{slug}: folder is active on disk but marked archived in projects.md")
         elif in_archived and row["status"].lower() != "archived":
-            status_mismatches.append(f"{slug}: folder is in archive/ on disk but marked '{row['status']}' in projects.md")
+            status_mismatches.append(
+                f"{slug}: folder is in archive/ on disk but marked '{row['status']}' in projects.md"
+            )
 
-    def build_project_info(slug: str, archived: bool) -> dict:
+    def build_project_info(slug: str, archived: bool) -> ProjectInfo:
         folder_path = (root / "archive" / slug) if archived else (root / slug)
         readme_path = folder_path / "README.md"
         fm = parse_frontmatter(readme_path)
-        row = rows_by_slug.get(slug, {})
+        row = rows_by_slug.get(slug)
         meetings_dir = folder_path / "meetings"
         meeting_files = (
             sorted(p.name for p in meetings_dir.iterdir() if p.is_file() and p.suffix == ".md")
             if meetings_dir.is_dir()
             else []
         )
+        row_status = row["status"] if row is not None else ""
+        row_description = row["description"] if row is not None else ""
         return {
             "slug": slug,
             "name": fm.get("project_name", slug),
-            "status": row.get("status") or fm.get("project_status") or ("archived" if archived else "active"),
+            "status": row_status or fm.get("project_status") or ("archived" if archived else "active"),
             "type": fm.get("project_type") or "Unknown",
-            "description": row.get("description") or fm.get("project_description", ""),
+            "description": row_description or fm.get("project_description", ""),
             "start_date": fm.get("project_start_date", ""),
             "target_date": fm.get("project_target_date", ""),
             "folder": f"./archive/{slug}/" if archived else f"./{slug}/",
@@ -460,7 +527,7 @@ def cmd_list(args: argparse.Namespace) -> None:
             "meetings": meeting_files,
         }
 
-    projects = [build_project_info(s, archived=False) for s in disk_active]
+    projects: list[ProjectInfo] = [build_project_info(s, archived=False) for s in disk_active]
     if args.include_archived:
         projects.extend(build_project_info(s, archived=True) for s in disk_archived)
 
@@ -482,10 +549,13 @@ def cmd_list(args: argparse.Namespace) -> None:
     )
 
 
-def cmd_create(args: argparse.Namespace) -> None:
+def cmd_create(args: ProjectArgs) -> None:
     root = get_projects_root()
     ensure_bootstrapped(root)
     index_path = root / "projects.md"
+
+    if args.name is None or args.log is None:
+        die("--name and --log are required.")
 
     start_date = args.start_date or datetime.now().strftime("%Y-%m-%d")
     start_dt = validate_date(start_date, "--start-date")
@@ -506,7 +576,9 @@ def cmd_create(args: argparse.Namespace) -> None:
     if args.slug:
         slug = validate_slug_name(args.slug)
         if not SLUG_PATTERN.match(slug):
-            die(f"Custom --slug '{slug}' must match YYYYMM-project_slug (lowercase alphanumeric, hyphens, or underscores).")
+            die(
+                f"Custom --slug '{slug}' must match YYYYMM-project_slug (lowercase alphanumeric, hyphens, or underscores)."
+            )
     else:
         name_slug = slugify(args.name)
         if not name_slug:
@@ -565,7 +637,9 @@ def cmd_create(args: argparse.Namespace) -> None:
     )
     readme_path.write_text(readme_content, encoding="utf-8")
 
-    short_desc = sanitize_table_cell(args.short_description) if args.short_description else first_sentence(args.description)
+    short_desc = (
+        sanitize_table_cell(args.short_description) if args.short_description else first_sentence(args.description)
+    )
     rel_folder = f"./archive/{slug}/" if args.status == "archived" else f"./{slug}/"
     rows.append(
         {
@@ -596,9 +670,11 @@ def cmd_create(args: argparse.Namespace) -> None:
     )
 
 
-def cmd_archive(args: argparse.Namespace) -> None:
+def cmd_archive(args: ProjectArgs) -> None:
     root = get_projects_root()
     ensure_bootstrapped(root)
+    if args.slug is None or args.log is None:
+        die("--slug and --log are required.")
     slug = validate_slug_name(args.slug)
 
     src_dir = root / slug
@@ -653,9 +729,11 @@ def cmd_archive(args: argparse.Namespace) -> None:
     )
 
 
-def cmd_reactivate(args: argparse.Namespace) -> None:
+def cmd_reactivate(args: ProjectArgs) -> None:
     root = get_projects_root()
     ensure_bootstrapped(root)
+    if args.slug is None or args.log is None:
+        die("--slug and --log are required.")
     slug = validate_slug_name(args.slug)
 
     src_dir = root / "archive" / slug
@@ -710,9 +788,11 @@ def cmd_reactivate(args: argparse.Namespace) -> None:
     )
 
 
-def cmd_log(args: argparse.Namespace) -> None:
+def cmd_log(args: ProjectArgs) -> None:
     root = get_projects_root()
     ensure_bootstrapped(root)
+    if args.slug is None:
+        die("--slug is required.")
     project_dir, _ = locate_project_dir(root, args.slug)
     readme_path = project_dir / "README.md"
     if not readme_path.is_file():
@@ -733,9 +813,11 @@ def cmd_log(args: argparse.Namespace) -> None:
     )
 
 
-def cmd_save_resource(args: argparse.Namespace) -> None:
+def cmd_save_resource(args: ProjectArgs) -> None:
     root = get_projects_root()
     ensure_bootstrapped(root)
+    if args.slug is None:
+        die("--slug is required.")
     project_dir, _ = locate_project_dir(root, args.slug)
 
     source_path = Path(args.source).expanduser().resolve()
@@ -779,9 +861,11 @@ def cmd_save_resource(args: argparse.Namespace) -> None:
     )
 
 
-def cmd_save_meeting(args: argparse.Namespace) -> None:
+def cmd_save_meeting(args: ProjectArgs) -> None:
     root = get_projects_root()
     ensure_bootstrapped(root)
+    if args.slug is None or args.date is None or args.log is None:
+        die("--slug, --date, and --log are required.")
     project_dir, _ = locate_project_dir(root, args.slug)
     readme_path = project_dir / "README.md"
     if not readme_path.is_file():
@@ -798,8 +882,10 @@ def cmd_save_meeting(args: argparse.Namespace) -> None:
         if not bf.is_file():
             die(f"Body file not found: {bf}")
         body_text = bf.read_text(encoding="utf-8").strip()
-    else:
+    elif args.body is not None:
         body_text = args.body.strip()
+    else:
+        die("Provide exactly one of --body or --body-file.")
 
     attendees = [a.strip() for a in args.attendee if a.strip()]
     if not attendees:
@@ -828,7 +914,7 @@ def cmd_save_meeting(args: argparse.Namespace) -> None:
         existing_fm = parse_frontmatter(note_path)
         if existing_fm.get("source_transcript"):
             source_transcript = existing_fm["source_transcript"]
-    transcript_saved_rel = None
+    transcript_saved_rel: str | None = None
     if args.transcript_file:
         tf = Path(args.transcript_file).expanduser().resolve()
         if not tf.is_file():
@@ -890,60 +976,53 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     # init
-    p_init = sub.add_parser("init", help="Bootstrap BRAIN_PROJECTS_PATH, archive/, and projects.md")
-    p_init.set_defaults(func=cmd_init)
+    sub.add_parser("init", help="Bootstrap ${BRAIN_PROJECTS_PATH}, archive/, and projects.md")
 
     # list
     p_list = sub.add_parser("list", help="List projects, project types, and index discrepancies as JSON")
     p_list.add_argument("--include-archived", action="store_true", help="Include archived projects in output")
-    p_list.set_defaults(func=cmd_list)
 
     # create
     p_create = sub.add_parser("create", help="Create a new project folder, README.md, and register it in projects.md")
     p_create.add_argument("--name", required=True, help="Human-readable project name")
     p_create.add_argument("--description", required=True, help="Project description")
     p_create.add_argument("--type", required=True, help="Confirmed project type (lowercase kebab-case)")
-    p_create.add_argument("--start-date", required=False, help="Project start date in YYYY-MM-DD (defaults to today)")
-    p_create.add_argument("--target-date", required=False, help="Optional target completion date in YYYY-MM-DD")
+    p_create.add_argument("--start-date", required=False, default=None, help="Project start date in YYYY-MM-DD (defaults to today)")
+    p_create.add_argument("--target-date", required=False, default=None, help="Optional target completion date in YYYY-MM-DD")
     p_create.add_argument("--status", default="active", choices=["active", "archived"], help="Initial project status")
-    p_create.add_argument("--slug", required=False, help="Optional custom folder slug (YYYYMM-project_slug)")
-    p_create.add_argument("--short-description", required=False, help="Optional 1-sentence summary for projects.md")
+    p_create.add_argument("--slug", required=False, default=None, help="Optional custom folder slug (YYYYMM-project_slug)")
+    p_create.add_argument("--short-description", required=False, default=None, help="Optional 1-sentence summary for projects.md")
     p_create.add_argument("--log", required=True, help="Verbatim user prompt in original language for ## Logs")
     p_create.add_argument(
         "--allow-new-type",
         action="store_true",
         help="Required when registering a user-confirmed project type not yet listed in ## Project Types",
     )
-    p_create.set_defaults(func=cmd_create)
 
     # archive
     p_archive = sub.add_parser("archive", help="Archive an active project, update README.md, and sync projects.md")
     p_archive.add_argument("--slug", required=True, help="Active project folder slug to archive")
     p_archive.add_argument("--log", required=True, help="Verbatim user prompt in original language for ## Logs")
-    p_archive.set_defaults(func=cmd_archive)
 
     # reactivate
     p_reactivate = sub.add_parser("reactivate", help="Move an archived project back to active and sync projects.md")
     p_reactivate.add_argument("--slug", required=True, help="Archived project folder slug to reactivate")
     p_reactivate.add_argument("--log", required=True, help="Verbatim user prompt in original language for ## Logs")
-    p_reactivate.set_defaults(func=cmd_reactivate)
 
     # log
     p_log = sub.add_parser("log", help="Append an immutable audit entry to ## Logs in a project's README.md")
     p_log.add_argument("--slug", required=True, help="Target project folder slug")
     p_log.add_argument("--entry", required=True, help="Verbatim user prompt in original language")
-    p_log.add_argument("--meeting-note", required=False, help="Optional relative meeting note path to reference")
-    p_log.set_defaults(func=cmd_log)
+    p_log.add_argument("--meeting-note", required=False, default=None, help="Optional relative meeting note path to reference")
 
     # save-resource
     p_res = sub.add_parser("save-resource", help="Copy a file into a project's resources/ folder with YYYYMMDD- prefix")
     p_res.add_argument("--slug", required=True, help="Target project folder slug")
     p_res.add_argument("--source", required=True, help="Path to source file to copy")
-    p_res.add_argument("--name", required=False, help="Optional base name for the saved slug")
-    p_res.add_argument("--date", required=False, help="Date prefix in YYYY-MM-DD (defaults to today)")
-    p_res.add_argument("--link-label", required=False, help="Optional label to append a link under ## Resources & References")
-    p_res.add_argument("--log", required=False, help="Optional verbatim user prompt to append to ## Logs")
-    p_res.set_defaults(func=cmd_save_resource)
+    p_res.add_argument("--name", required=False, default=None, help="Optional base name for the saved slug")
+    p_res.add_argument("--date", required=False, default=None, help="Date prefix in YYYY-MM-DD (defaults to today)")
+    p_res.add_argument("--link-label", required=False, default=None, help="Optional label to append a link under ## Resources & References")
+    p_res.add_argument("--log", required=False, default=None, help="Optional verbatim user prompt to append to ## Logs")
 
     # save-meeting
     p_mtg = sub.add_parser(
@@ -955,20 +1034,34 @@ def build_parser() -> argparse.ArgumentParser:
     p_mtg.add_argument("--date", required=True, help="Meeting date in YYYY-MM-DD")
     p_mtg.add_argument("--attendee", action="append", required=True, help="Attendee name (repeat for multiple attendees)")
     p_mtg.add_argument("--summary", required=True, help="1-sentence meeting outcome for README.md ## Meetings")
-    p_mtg.add_argument("--body", required=False, help="Markdown body sections below the H1 heading")
-    p_mtg.add_argument("--body-file", required=False, help="Path to a UTF-8 file containing the Markdown body sections")
-    p_mtg.add_argument("--transcript-file", required=False, help="Optional raw transcript file to archive unmodified")
-    p_mtg.add_argument("--merge-file", required=False, help="Optional existing meetings/<file>.md to overwrite/merge")
+    p_mtg.add_argument("--body", required=False, default=None, help="Markdown body sections below the H1 heading")
+    p_mtg.add_argument("--body-file", required=False, default=None, help="Path to a UTF-8 file containing the Markdown body sections")
+    p_mtg.add_argument("--transcript-file", required=False, default=None, help="Optional raw transcript file to archive unmodified")
+    p_mtg.add_argument("--merge-file", required=False, default=None, help="Optional existing meetings/<file>.md to overwrite/merge")
     p_mtg.add_argument("--log", required=True, help="Verbatim user framing prompt in original language for ## Logs")
-    p_mtg.set_defaults(func=cmd_save_meeting)
 
     return parser
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     parser = build_parser()
-    args = parser.parse_args()
-    args.func(args)
+    args = parser.parse_args(argv, namespace=ProjectArgs())
+    if args.command == "init":
+        cmd_init(args)
+    elif args.command == "list":
+        cmd_list(args)
+    elif args.command == "create":
+        cmd_create(args)
+    elif args.command == "archive":
+        cmd_archive(args)
+    elif args.command == "reactivate":
+        cmd_reactivate(args)
+    elif args.command == "log":
+        cmd_log(args)
+    elif args.command == "save-resource":
+        cmd_save_resource(args)
+    elif args.command == "save-meeting":
+        cmd_save_meeting(args)
 
 
 if __name__ == "__main__":

@@ -1,18 +1,50 @@
 #!/usr/bin/env python3
 """Unit tests for manage-projects/scripts/projects_manager.py."""
 
+from __future__ import annotations
+
+from datetime import datetime
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime
-from pathlib import Path
+
+
+def _parse_json_object(raw: str) -> dict[str, object]:
+    loaded: object = json.loads(raw)
+    if not isinstance(loaded, dict):
+        raise AssertionError(f"Expected JSON object, got {type(loaded).__name__}")
+    return {str(k): v for k, v in loaded.items()}
+
+
+def _as_dict_list(value: object) -> list[dict[str, object]]:
+    if not isinstance(value, list):
+        raise AssertionError(f"Expected list, got {type(value).__name__}")
+    result: list[dict[str, object]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise AssertionError(f"Expected dict element, got {type(item).__name__}")
+        result.append({str(k): v for k, v in item.items()})
+    return result
+
+
+def _as_str_list(value: object) -> list[str]:
+    if not isinstance(value, list):
+        raise AssertionError(f"Expected list, got {type(value).__name__}")
+    return [str(v) for v in value]
 
 
 class TestProjectsManager(unittest.TestCase):
-    def setUp(self):
+    tmp: tempfile.TemporaryDirectory[str]
+    root: Path
+    env: dict[str, str]
+    script: str
+    today: str
+
+    def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name) / "projects"
         self.env = {
@@ -22,10 +54,14 @@ class TestProjectsManager(unittest.TestCase):
         self.script = str(Path(__file__).resolve().parent / "projects_manager.py")
         self.today = datetime.now().strftime("%Y-%m-%d")
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def run_cli(self, *args, env=None):
+    def run_cli(
+        self,
+        *args: str,
+        env: dict[str, str] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
         cmd = [sys.executable, self.script, *args]
         return subprocess.run(
             cmd,
@@ -34,12 +70,12 @@ class TestProjectsManager(unittest.TestCase):
             text=True,
         )
 
-    def test_missing_env_var_fails_gracefully(self):
+    def test_missing_env_var_fails_gracefully(self) -> None:
         res = self.run_cli("init", env={"PATH": os.defpath})
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("BRAIN_PROJECTS_PATH", res.stderr)
 
-    def test_init_and_create_type_guard_and_reuse(self):
+    def test_init_and_create_type_guard_and_reuse(self) -> None:
         res_init = self.run_cli("init")
         self.assertEqual(res_init.returncode, 0, res_init.stderr)
         self.assertTrue((self.root / "archive").is_dir())
@@ -69,10 +105,10 @@ class TestProjectsManager(unittest.TestCase):
             "--allow-new-type",
         )
         self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
-        payload = json.loads(res_ok.stdout)
-        slug = payload["slug"]
+        payload = _parse_json_object(res_ok.stdout)
+        slug = str(payload["slug"])
         self.assertEqual(slug, "202612-citta-di-pavia-guide")
-        self.assertTrue(payload["type_added"])
+        self.assertIs(payload["type_added"], True)
 
         proj_dir = self.root / slug
         self.assertTrue((proj_dir / "README.md").is_file())
@@ -111,12 +147,12 @@ class TestProjectsManager(unittest.TestCase):
             "--log", "Add second post",
         )
         self.assertEqual(res_reuse.returncode, 0, res_reuse.stderr)
-        reuse_payload = json.loads(res_reuse.stdout)
-        self.assertFalse(reuse_payload["type_added"])
+        reuse_payload = _parse_json_object(res_reuse.stdout)
+        self.assertIs(reuse_payload["type_added"], False)
         index_text_after = (self.root / "projects.md").read_text(encoding="utf-8")
         self.assertEqual(index_text_after.count("- blogpost"), 1)
 
-    def test_archive_reactivate_and_list_discrepancies(self):
+    def test_archive_reactivate_and_list_discrepancies(self) -> None:
         self.run_cli(
             "create",
             "--name", "Demo Talk",
@@ -139,21 +175,25 @@ class TestProjectsManager(unittest.TestCase):
         self.assertIn(f"- **{self.today}**: Archivia Demo Talk", archived_readme)
 
         index_text = (self.root / "projects.md").read_text(encoding="utf-8")
-        self.assertIn(f"| [{slug}](./archive/{slug}/) | archived | Conference presentation | ./archive/{slug}/ |", index_text)
+        self.assertIn(
+            f"| [{slug}](./archive/{slug}/) | archived | Conference presentation | ./archive/{slug}/ |",
+            index_text,
+        )
         # Type must be preserved after archive
         self.assertIn("- public-speaking", index_text)
 
         # list without --include-archived excludes archived; with flag includes it
         res_list = self.run_cli("list")
         self.assertEqual(res_list.returncode, 0, res_list.stderr)
-        list_data = json.loads(res_list.stdout)
-        self.assertEqual(len(list_data["projects"]), 0)
-        self.assertEqual(list_data["project_types"], ["public-speaking"])
+        list_data = _parse_json_object(res_list.stdout)
+        self.assertEqual(len(_as_dict_list(list_data["projects"])), 0)
+        self.assertEqual(_as_str_list(list_data["project_types"]), ["public-speaking"])
 
         res_list_all = self.run_cli("list", "--include-archived")
-        all_data = json.loads(res_list_all.stdout)
-        self.assertEqual(len(all_data["projects"]), 1)
-        self.assertEqual(all_data["projects"][0]["status"], "archived")
+        all_data = _parse_json_object(res_list_all.stdout)
+        all_projects = _as_dict_list(all_data["projects"])
+        self.assertEqual(len(all_projects), 1)
+        self.assertEqual(all_projects[0]["status"], "archived")
 
         # Reactivate
         res_react = self.run_cli("reactivate", "--slug", slug, "--log", "Riattiva Demo Talk")
@@ -167,10 +207,12 @@ class TestProjectsManager(unittest.TestCase):
         # Discrepancy detection: unindexed folder on disk
         (self.root / "202612-rogue-folder").mkdir()
         res_disc = self.run_cli("list")
-        disc_data = json.loads(res_disc.stdout)
-        self.assertIn("202612-rogue-folder", disc_data["discrepancies"]["missing_from_index"])
+        disc_data = _parse_json_object(res_disc.stdout)
+        discrepancies = disc_data["discrepancies"]
+        assert isinstance(discrepancies, dict)
+        self.assertIn("202612-rogue-folder", _as_str_list(discrepancies["missing_from_index"]))
 
-    def test_save_resource_and_meeting_with_collisions_and_merge(self):
+    def test_save_resource_and_meeting_with_collisions_and_merge(self) -> None:
         self.run_cli(
             "create",
             "--name", "Alpha Project",
@@ -195,7 +237,7 @@ class TestProjectsManager(unittest.TestCase):
             "--log", "Salva PDF architettura",
         )
         self.assertEqual(res1.returncode, 0, res1.stderr)
-        self.assertEqual(json.loads(res1.stdout)["relative_path"], "resources/20261215-architecture-deck.pdf")
+        self.assertEqual(_parse_json_object(res1.stdout)["relative_path"], "resources/20261215-architecture-deck.pdf")
 
         res2 = self.run_cli(
             "save-resource",
@@ -204,7 +246,7 @@ class TestProjectsManager(unittest.TestCase):
             "--date", "2026-12-15",
         )
         self.assertEqual(res2.returncode, 0, res2.stderr)
-        self.assertEqual(json.loads(res2.stdout)["relative_path"], "resources/20261215-architecture-deck-2.pdf")
+        self.assertEqual(_parse_json_object(res2.stdout)["relative_path"], "resources/20261215-architecture-deck-2.pdf")
 
         # Save meeting with raw transcript
         transcript = Path(self.tmp.name) / "raw.txt"
@@ -224,7 +266,7 @@ class TestProjectsManager(unittest.TestCase):
             "--log", "Processa trascrizione kickoff",
         )
         self.assertEqual(m1.returncode, 0, m1.stderr)
-        m1_data = json.loads(m1.stdout)
+        m1_data = _parse_json_object(m1.stdout)
         self.assertEqual(m1_data["meeting_note"], "meetings/20261215-kickoff-sync.md")
         self.assertEqual(m1_data["transcript_archived"], "meetings/20261215-kickoff-sync.transcript.txt")
         self.assertTrue((self.root / slug / "meetings/20261215-kickoff-sync.transcript.txt").is_file())
@@ -253,7 +295,7 @@ class TestProjectsManager(unittest.TestCase):
         self.assertIn("Updated after confirming Bob attended.", readme_text)
         self.assertIn("(Meeting note: meetings/20261215-kickoff-sync.md)", readme_text)
 
-    def test_backward_compat_seeds_project_types_from_existing_projects(self):
+    def test_backward_compat_seeds_project_types_from_existing_projects(self) -> None:
         self.root.mkdir(parents=True)
         (self.root / "archive").mkdir()
         # Legacy projects.md without ## Project Types
@@ -280,8 +322,8 @@ class TestProjectsManager(unittest.TestCase):
 
         res = self.run_cli("list")
         self.assertEqual(res.returncode, 0, res.stderr)
-        data = json.loads(res.stdout)
-        self.assertEqual(data["project_types"], ["tutorial"])
+        data = _parse_json_object(res.stdout)
+        self.assertEqual(_as_str_list(data["project_types"]), ["tutorial"])
         self.assertIn("## Project Types\n- tutorial\n", (self.root / "projects.md").read_text(encoding="utf-8"))
 
         # Saving a meeting into a legacy README without ## Meetings inserts ## Meetings above ## Logs
@@ -299,7 +341,7 @@ class TestProjectsManager(unittest.TestCase):
         updated_readme = (legacy_dir / "README.md").read_text(encoding="utf-8")
         self.assertLess(updated_readme.index("## Meetings"), updated_readme.index("## Logs"))
 
-    def test_log_collision_and_input_validation(self):
+    def test_log_collision_and_input_validation(self) -> None:
         self.run_cli(
             "create",
             "--name", "Validation Test",
