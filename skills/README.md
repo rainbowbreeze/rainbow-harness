@@ -16,6 +16,7 @@ Across all skills in this repository, the following design principles and conven
 * **[collect-links](./collect-links/)**: Use this skill when the user provides one or more web links/URLs to store, save, bookmark, or summarize, or asks to save a link to the BRAIN links repository.
 * **[events-manager](./events-manager/)**: Add, remove and query a list of events across different categories, like concerts, sports, social events, etc.
 * **[events-report-pavia](./events-report-pavia/)**: Generates a structured daily report in Italian about upcoming events in Milan and Pavia using specific sources.
+* **[food-habit-tracker](./food-habit-tracker/)**: Use when the user shares a food photo, describes a meal in text or voice, or asks for a weekly food summary. Identifies dishes and ingredients and logs them in Italian to weekly files under `${BRAIN_FOODTRACKER_PATH}`.
 * **[gas-agentmail](./gas-agentmail/)**: Email management for the GAStronauti GAS via AgentMail. Allows reading, sending, and deleting emails from the gastronauti@agentmail.to inbox.
 * **[gas-process-updates](./gas-process-updates/)**: Processes new GAS updates from emails, updates the BRAIN, deletes processed emails, and sends a summary on Discord.
 * **[health-records](./health-records/)**: Management of the health record for family members: clinical picture, medical history, reports, medication reconciliation, and follow-ups.
