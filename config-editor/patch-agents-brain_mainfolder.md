@@ -15,7 +15,7 @@ All notes, documentation, and domain files live under `$BRAIN_ROOT_PATH`. If `$B
 ### Structure & Discovery
 - **One folder per domain:** Each knowledge domain lives in its own subfolder under `$BRAIN_ROOT_PATH` with a static `AGENTS.md` at the domain root defining its purpose, schema, and rules (no nested `AGENTS.md` files; no empty domain folders).
 - **Naming:** Use `kebab-case` for files and folders, except `README.md`, `AGENTS.md`, and conventions specified by a domain's `AGENTS.md` or skill (e.g., `INDEX.md`).
-- **Discover from disk, do not hand-index:** Do not maintain a manual `## Contents` file list in `AGENTS.md`. Discover files via directory listing or search, add brief YAML frontmatter (`title`, `summary`, `tags`, `updated`) to general Markdown notes, and maintain an index file only when a domain's `AGENTS.md` or skill explicitly requires it.
+- **Discover from disk, do not hand-index:** Do not maintain a manual `## Contents` file list in `AGENTS.md`. Discover files via directory listing or search, and maintain an index file only when a domain's `AGENTS.md` or skill explicitly requires it.
 
 ### Domain Lifecycle
 Prefer existing domains in `$BRAIN_ROOT_PATH/README.md`. Confirm with the user before creating, renaming, or deleting a top-level domain folder:
