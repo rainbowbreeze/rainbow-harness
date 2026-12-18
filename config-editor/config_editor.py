@@ -29,6 +29,7 @@ ALLOWED_TOP_KEYS: set[str] = {"base_dir", "docker", "defaults", "targets"}
 ALLOWED_DOCKER_KEYS: set[str] = {"command", "default_cli"}
 ALLOWED_DEFAULTS_KEYS: set[str] = {"patches", "commands"}
 ALLOWED_TARGET_KEYS: set[str] = {"patches", "commands"}
+ALL_TARGETS_SELECTOR = "all"
 HASH_COMMENT_SUFFIXES: set[str] = {".yml", ".yaml", ".env", ".conf", ".sh", ".py"}
 SLASH_COMMENT_SUFFIXES: set[str] = {".jsonc", ".js", ".ts"}
 HTML_COMMENT_SUFFIXES: set[str] = {".md", ".html", ".xml"}
@@ -1081,6 +1082,11 @@ def _parse_command_list(
 
 
 def _parse_target_key(key: str) -> tuple[str, str | None]:
+    if key == ALL_TARGETS_SELECTOR:
+        raise ValueError(
+            f"[targets]: target name '{ALL_TARGETS_SELECTOR}' is reserved for selecting all targets."
+        )
+
     parts = key.split("/")
     if len(parts) == 1:
         instance, profile = parts[0], None
@@ -1213,20 +1219,34 @@ def load_manifest(manifest_path: Path) -> Manifest:
     )
 
 
-def filter_targets(targets: list[Target], only_filters: list[str] | None) -> list[Target]:
-    """Filters targets to exact matches against --only selectors (comma-separated or repeated)."""
-    if only_filters is None:
-        return targets
-
+def _parse_target_selectors(target_filters: list[str]) -> list[str]:
     selectors: list[str] = []
-    for raw in only_filters:
+    for raw in target_filters:
         for item in raw.split(","):
             stripped = item.strip()
             if stripped:
                 selectors.append(stripped)
+    return selectors
 
+
+def filter_targets(targets: list[Target], target_filters: list[str] | None) -> list[Target]:
+    """Filters targets to exact matches against --target selectors (or 'all')."""
+    if target_filters is None:
+        return targets
+
+    selectors = _parse_target_selectors(target_filters)
     if not selectors:
-        raise ValueError("--only requires at least one non-empty target name.")
+        raise ValueError(
+            f"--target requires at least one target name or '{ALL_TARGETS_SELECTOR}'."
+        )
+
+    unique_selectors = set(selectors)
+    if ALL_TARGETS_SELECTOR in unique_selectors:
+        if len(unique_selectors) > 1:
+            raise ValueError(
+                f"--target '{ALL_TARGETS_SELECTOR}' cannot be combined with specific target names."
+            )
+        return list(targets)
 
     targets_by_name = {target.name: target for target in targets}
     matched: list[Target] = []
@@ -1246,7 +1266,8 @@ def filter_targets(targets: list[Target], only_filters: list[str] | None) -> lis
     if unmatched:
         valid = ", ".join(t.name for t in targets)
         raise ValueError(
-            f"Unknown --only target(s): {', '.join(unmatched)}\nValid targets: {valid}"
+            f"Unknown --target value(s): {', '.join(unmatched)}\n"
+            f"Valid targets: {valid} (or '{ALL_TARGETS_SELECTOR}')"
         )
 
     return matched
@@ -1476,37 +1497,38 @@ def build_parser() -> argparse.ArgumentParser:
             "Running with no arguments displays this help and executes nothing.\n"
             "\n"
             "Examples:\n"
-            "  Manifest patching (requires an explicit action flag):\n"
-            "    python3 %(prog)s --apply-patches                                      # Apply all manifest patches\n"
-            "    python3 %(prog)s --apply-patches --dry-run                            # Preview patch changes\n"
-            "    python3 %(prog)s --apply-patches --only samantha                      # Single target (exact match)\n"
-            "    python3 %(prog)s --apply-patches --only samantha,samantha/librarian   # Multiple explicit targets\n"
-            "    python3 %(prog)s --apply-patches --only school/prof-socrates          # Single profile only\n"
-            "    python3 %(prog)s --apply-patches --manifest custom.toml               # Use a custom manifest file\n"
+            "  Manifest patching (requires an explicit action flag and --target):\n"
+            "    python3 %(prog)s --apply-patches --target all                           # Apply patches to all targets\n"
+            "    python3 %(prog)s --apply-patches --target all --dry-run                 # Preview patch changes for all\n"
+            "    python3 %(prog)s --apply-patches --target samantha                      # Single target (exact match)\n"
+            "    python3 %(prog)s --apply-patches --target samantha,samantha/librarian   # Multiple explicit targets\n"
+            "    python3 %(prog)s --apply-patches --target school/prof-socrates          # Single profile only\n"
+            "    python3 %(prog)s --apply-patches --target all --manifest custom.toml    # Use a custom manifest file\n"
             "\n"
             "  Docker maintenance (runs 'docker exec' on running containers):\n"
-            "    python3 %(prog)s --exec-commands                                      # Run manifest Hermes commands\n"
-            "    python3 %(prog)s --update-skills                                      # Update skills for all targets\n"
-            "    python3 %(prog)s --apply-patches --exec-commands                      # Patches, then commands\n"
-            "    python3 %(prog)s --all                                                # Patches, commands, and skills\n"
-            "    python3 %(prog)s --all --only samantha --dry-run                      # Preview all for one target\n"
+            "    python3 %(prog)s --exec-commands --target all                           # Run commands for all targets\n"
+            "    python3 %(prog)s --update-skills --target all                           # Update skills for all targets\n"
+            "    python3 %(prog)s --apply-patches --exec-commands --target samantha      # Patches, then commands\n"
+            "    python3 %(prog)s --all --target all                                     # Patches, commands, and skills\n"
+            "    python3 %(prog)s --all --target samantha --dry-run                      # Preview all for one target\n"
             "\n"
             "  Validation mode (manifest checks and Markdown patch linting):\n"
-            "    python3 %(prog)s --validate                                           # Validate manifest and all patches\n"
-            "    python3 %(prog)s --validate --only samantha                           # Validate one target's patches\n"
-            "    python3 %(prog)s --validate patch-soul-samantha.md                    # Lint a single patch file\n"
-            "    python3 %(prog)s --validate patch-soul-*.md                           # Lint multiple patch files"
+            "    python3 %(prog)s --validate                                             # Validate manifest and all patches\n"
+            "    python3 %(prog)s --validate --target samantha                           # Validate one target's patches\n"
+            "    python3 %(prog)s --validate patch-soul-samantha.md                      # Lint a single patch file\n"
+            "    python3 %(prog)s --validate patch-soul-*.md                             # Lint multiple patch files"
         ),
         usage=(
-            "%(prog)s [--manifest PATH] [--apply-patches] [--exec-commands]\n"
-            "                        [--update-skills] [--all] [--only TARGET]\n"
+            "%(prog)s --target TARGET [--manifest PATH] [--apply-patches]\n"
+            "                        [--exec-commands] [--update-skills] [--all]\n"
             "                        [--dry-run]\n"
-            "       %(prog)s --validate [--manifest PATH] [--only TARGET]\n"
+            "       %(prog)s --validate [--manifest PATH] [--target TARGET]\n"
             "       %(prog)s --validate <path> [path ...]"
         ),
         epilog=(
             "An explicit action flag is required (--apply-patches, --exec-commands,\n"
-            "--update-skills, --all, or --validate). Combined actions stop after\n"
+            "--update-skills, --all, or --validate). Execution actions also require\n"
+            "--target <name[,name...]> or --target all. Combined actions stop after\n"
             "the first failing stage (patches -> commands -> skills). Positional\n"
             "paths are only accepted with --validate."
         ),
@@ -1548,13 +1570,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run --apply-patches, --exec-commands, and --update-skills (stops on first failing stage).",
     )
     manifest_group.add_argument(
-        "--only",
+        "--target",
         action="append",
         metavar="TARGET",
         help=(
-            "Limit manifest operations to exact [targets] key(s), e.g. "
-            "--only samantha or --only samantha,samantha/librarian "
-            "(repeatable or comma-separated; no implicit profile expansion)."
+            "Destination [targets] key(s) or 'all', e.g. --target samantha, "
+            "--target samantha,samantha/librarian, or --target all "
+            "(required for execution actions; optional with --validate; "
+            "repeatable or comma-separated; exact match with no implicit profile expansion)."
         ),
     )
     manifest_group.add_argument(
@@ -1584,7 +1607,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(raw_argv)
     paths = cast(list[str], args.paths)
     manifest_arg = cast(str | None, args.manifest)
-    only_arg = cast(list[str] | None, args.only)
+    target_arg = cast(list[str] | None, args.target)
     validate_flag = cast(bool, args.validate)
     all_flag = cast(bool, args.all)
     apply_flag = cast(bool, args.apply_patches)
@@ -1601,8 +1624,8 @@ def main(argv: list[str] | None = None) -> int:
         if has_action_flag or dry_run_flag:
             parser.error("--validate cannot be combined with action or --dry-run options.")
         if paths:
-            if manifest_arg is not None or only_arg is not None:
-                parser.error("--validate with path arguments cannot be combined with --manifest or --only.")
+            if manifest_arg is not None or target_arg is not None:
+                parser.error("--validate with path arguments cannot be combined with --manifest or --target.")
             return run_lint(paths)
     elif paths:
         parser.error("positional path arguments are only allowed with --validate.")
@@ -1613,6 +1636,12 @@ def main(argv: list[str] | None = None) -> int:
             "--update-skills, --all, or --validate."
         )
 
+    if has_action_flag and target_arg is None:
+        parser.error(
+            "missing destination target; provide at least one target with "
+            f"--target <name[,name...]> or use --target {ALL_TARGETS_SELECTOR}."
+        )
+
     manifest_path = (
         Path(manifest_arg)
         if manifest_arg is not None
@@ -1621,23 +1650,26 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         manifest = load_manifest(manifest_path)
-        targets = filter_targets(manifest.targets, only_arg)
+        targets = filter_targets(manifest.targets, target_arg)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
 
     if validate_flag:
+        full_manifest_validation = target_arg is None or set(_parse_target_selectors(target_arg)) == {
+            ALL_TARGETS_SELECTOR
+        }
         print("=== Validating manifest ===")
         manifest_rc = validate_manifest(
             manifest,
             targets,
-            show_unreferenced=only_arg is None,
+            show_unreferenced=full_manifest_validation,
             report_parse_errors=False,
         )
         print()
         print("=== Linting patch files ===")
         lint_candidates: dict[Path, Path] = {}
-        if only_arg is None:
+        if full_manifest_validation:
             for p in sorted(manifest.manifest_dir.glob("patch-*.md"), key=lambda item: item.name):
                 if p.is_file():
                     lint_candidates[p.resolve()] = p
@@ -1652,7 +1684,7 @@ def main(argv: list[str] | None = None) -> int:
         if lint_paths:
             lint_rc = run_lint(lint_paths)
         else:
-            if only_arg is not None:
+            if not full_manifest_validation:
                 print("No referenced patch files to lint.")
             else:
                 print("No patch-*.md files found to lint.")
