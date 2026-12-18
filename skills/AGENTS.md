@@ -29,12 +29,14 @@ When a user asks to create a new skill, you must follow this process:
 ## 4. Environment Variables
 When referencing or utilizing environment variables within scripts, markdown instructions, or configurations, every environmental variable MUST be enclosed in curly braces (graph parentheses), for example: `${BRAIN_ROOT}`.
 
-Furthermore, every environmental variable present in the `SKILL.md` and any associated files in the skill's folder MUST be declared in the frontmatter using the Hermes frontmatter format.
+Furthermore, every environmental variable present in the `SKILL.md` and any associated files in the skill's folder MUST be declared at the **top level** of the YAML frontmatter under `required_environment_variables` (not nested inside `metadata.hermes`), matching the Hermes frontmatter format.
 
 Example of how to declare variables:
 ```yaml
 metadata:
   hermes:
+    tags: [health]
+    category: rainbowskills
 required_environment_variables:
   - name: BRAIN_HEALTHRECORDS_PATH
     prompt: Where can I store the medical health records of your family?

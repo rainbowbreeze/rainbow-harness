@@ -3,14 +3,15 @@ name: daily-cogito
 description: "Use this skill when the user wants to extract wisdom or add a new thought (from a text snippet or a YouTube video) to their archive, or when they ask to retrieve a random thought or wisdom from the archive."
 author: Rainbowbreeze
 license: MIT
-version: 1.0.4
+version: 1.0.5
 metadata:
   hermes:
-    required_environment_variables:
-      - name: BRAIN_WISDOMDB_PATH
-        prompt: Where should the thoughts archive be stored?
-        help: Absolute path to the JSON file where the thoughts are stored.
-        required_for: full functionality
+    category: rainbowskills
+required_environment_variables:
+  - name: BRAIN_WISDOMDB_PATH
+    prompt: Where should the thoughts archive be stored?
+    help: Absolute path to the JSON file where the thoughts are stored.
+    required_for: full functionality
 ---
 
 # Daily Cogito
