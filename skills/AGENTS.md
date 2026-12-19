@@ -1,15 +1,23 @@
 # Agent Skills Directory Rules
 
-The following rules apply to all AI agents operating within the `skills/` directory and its subdirectories. 
+The following rules apply to all AI agents operating within the `skills/` directory and its subdirectories.
 
-## 1. Skill Validation Rule
+## 1. Target Runtime: Hermes Agent Context
+All skills in this repository are built to be installed and executed inside **Hermes Agent** (typically via `hermes skills tap` / `hermes skills install` into `${HERMES_HOME}/skills/`, e.g., `~/.hermes/skills/`). When designing, creating, or updating any skill, you MUST take the specific Hermes Agent runtime context into account:
+- **Progressive Disclosure & Skill Discovery:** Hermes indexes skills from `SKILL.md` frontmatter (`name`, `description`, `metadata.hermes`) and loads the full `SKILL.md` body and supporting files on demand. Keep `description` clear and trigger-oriented, keep `SKILL.md` focused, and move lengthy reference docs or templates into `references/` and `assets/`.
+- **Runtime Environment & Paths:** Do not assume the skill runs from this Git repository or that non-standard CLI tools (such as `uv`) or third-party Python packages are installed inside Hermes Agent. Always resolve bundled `scripts/`, `references/`, and `assets/` dynamically relative to the installed skill directory, and read user data paths exclusively from declared environment variables (see Sections 5 and 6).
+- **Hermes Channels, Inputs & Automation:** Account for how Hermes interacts with the user across CLI and messaging gateways (e.g., Discord, Slack, Telegram), including chat formatting constraints (such as angle-bracket URLs), voice notes arriving as local speech-to-text (STT) transcriptions in the text queue, and unattended cron runs (see Section 7).
+- **Skills Hub Security Scanner:** Hermes scans skills during installation (`hermes skills install`) for exfiltration and unsafe execution patterns. Scripts and instructions must follow minimal-environment and safe-execution practices so skills install cleanly without security warnings (see Section 6).
+- **Update Detection (`hermes skills update`):** Hermes compares the `version` field in `SKILL.md` to decide whether to update an installed skill. Always bump `version` according to Section 3 whenever modifying a skill.
+
+## 2. Skill Validation Rule
 When checking or validating a skill, ensure its YAML frontmatter and folder structure strictly adheres to the accepted cross-platform formats:
 - **agentskills.io Standard**: You must lazy-load and validate the frontmatter and folder structure against the standard defined at `https://agentskills.io`.
 - **Hermes Agent Format**: Ensure the frontmatter satisfies the specific format accepted by Hermes Agents, as defined in their official documentation at `https://hermes-agent.nousresearch.com/docs/user-guide/features/skills#skillmd-format`.
 
 These controls must be done **only when explicitly requested by the user to "audit" or "validate" a skill**
 
-## 2. Mandatory Frontmatter Metadata
+## 3. Mandatory Frontmatter Metadata
 In addition to the standard format requirements, every skill created or validated in this directory MUST contain the following fields in its `SKILL.md` YAML frontmatter. These are strictly enforced and should not be altered during creation:
 - **`name`**: Name of the skill, a slug in kebab-case with the same name of the directory which contains the SKILL.md file.
 - **`description`**: A brief description of the capability, and when to use it (a clear trigger condition (e.g. "Use this skill when the user asks to add, query, or remove a social event").
@@ -20,13 +28,13 @@ In addition to the standard format requirements, every skill created or validate
   - **Minor Version (e.g., 1.1.0 -> 1.2.0)**: Increment the middle number when there is a change in the logic, workflow, or behavior of the skill.
   - **Major Version (e.g., 1.2.0 -> 2.0.0)**: ONLY the user can decide to increment the major version (e.g., during a major refactor or complete logic overhaul). The agent must not increment the major version on its own.
 
-## 3. New Skill Creation Process
+## 4. New Skill Creation Process
 When a user asks to create a new skill, you must follow this process:
 1. **Query the User**: First, explicitly ask the user what the skill should do. 
 2. **Propose the Metadata**: Based on their reply, propose a skill name (formatted as a valid skill slug, e.g., `my-new-skill`) and a carefully crafted `description`. The description must clearly state what the skill does and exactly when it should be triggered. Do not create the files until the user approves the proposed name and description.
 3. **Propose the Implementation**: After the name and description are approved, propose a directory structure (e.g., `scripts/`, `assets/`) and a step-by-step implementation plan. Wait for a second round of approval before writing any files.
 
-## 4. Environment Variables
+## 5. Environment Variables
 When referencing or utilizing environment variables within scripts, markdown instructions, or configurations, every environmental variable MUST be enclosed in curly braces (graph parentheses), for example: `${BRAIN_ROOT}`.
 
 Furthermore, every environmental variable present in the `SKILL.md` and any associated files in the skill's folder MUST be declared at the **top level** of the YAML frontmatter under `required_environment_variables` (not nested inside `metadata.hermes`), matching the Hermes frontmatter format.
@@ -44,7 +52,7 @@ required_environment_variables:
     required_for: full functionality
 ```
 
-## 5. Scripting & Code Quality Rules
+## 6. Scripting & Code Quality Rules
 When writing or maintaining Python or shell scripts within the `scripts/` folder of any skill:
 - **Standard Library First & Python Execution:** Prefer implementing skill Python scripts using **only the Python standard library** (zero third-party dependencies) whenever feasible.
   - **Stdlib-only skills:** If a skill's Python scripts use only the Python standard library, `SKILL.md` MUST invoke them directly with `python3` (e.g., `python3 <path-to-skill>/scripts/my_script.py ...`) instead of `uv` / `uv run`, because `uv` is not installed inside `hermes-agent`.
@@ -55,20 +63,20 @@ When writing or maintaining Python or shell scripts within the `scripts/` folder
 - **Strict Static Typing:** All Python code generated for skills (including unit tests) must use strict type annotations compatible with `mypy --strict` and `pyright` strict mode: include `from __future__ import annotations`, annotate every function/method parameter and return type (including `-> None`), parameterize generic types (e.g., `dict[str, str]`, `Sequence[str]`, `tempfile.TemporaryDirectory[str]`), prefer `TypedDict`, `Literal`, `Final`, and typed `argparse.Namespace` subclasses over broad dicts or untyped `Any`.
 - **Minimal Environment & Security Scanner Hygiene:** Never copy, iterate over, or dump the full process environment (e.g., avoid `os.environ.copy()`, `dict(os.environ)`, `os.environ.items()`, `env`, or `printenv`), as this risks exposing unrelated secrets and triggers high-severity exfiltration warnings during Hermes Agent skill installation. Read only the specific environment variables declared in `SKILL.md` via `os.environ.get("VAR_NAME")`. In tests and subprocess calls, pass a minimal explicit dictionary containing only `os.defpath` and the required skill variables (e.g., `{"PATH": os.defpath, "BRAIN_PROJECTS_PATH": str(tmp_path)}`). Avoid risky execution patterns (`shell=True`, `os.system`, `eval`, `exec`).
 
-## 6. Screen Formatting & Output Rules
+## 7. Screen Formatting & Output Rules
 When generating responses and interacting with the user on the screen:
 - **Repository Documentation Language:** Repository-level documentation (`AGENTS.md` and `README.md`) must always be written in English, regardless of the instructions or language used inside the individual skill folders.
 - **Anti-Spam Link Previews:** Whenever an agent outputs a URL to a chat platform (like Discord or Slack), it MUST wrap the URL in angle brackets (e.g., `<https://example.com>`). This suppresses massive, unwanted link previews that clutter the screen.
 - **The "Silent Cron" Rule:** If a skill is designed to run automatically (like a daily digest or fetcher) and it finds no new data, the agent MUST output exactly `[SILENT]` and nothing else. This prevents the agent from sending empty "I found nothing today!" messages to the user every day.
 
-## 7. Prompt & Instruction Writing
+## 8. Prompt & Instruction Writing
 When drafting the `SKILL.md` file instructions:
 - **Explicit Trigger Conditions:** Every `SKILL.md` must have a `## Trigger` or `## When to use` section clearly defining the exact phrasing or context in which the LLM should invoke the skill.
 - **Step-by-Step Determinism:** Complex operations must be broken down into numbered lists (e.g., 1. Check Duplicates, 2. Fetch Data, 3. Write File). Agents perform much more reliably when instructions are numbered rather than written as paragraphs.
 - **Strict Output Templates:** When a skill produces a structured report, status check, or summary, include an explicit Markdown output template and instruct the agent to omit conversational filler.
 - **External Resource & Dependency Fallbacks:** When a skill relies on external URLs or other skills, define explicit fallback and error-handling steps (e.g., searching the main domain and notifying the user if a URL 404s/changes, or halting with a clear error if a required companion skill is missing).
 
-## 8. Domain Consistency & Grouping
+## 9. Domain Consistency & Grouping
 When creating or modifying multiple skills that belong to the same logical domain, they must adhere to the registered categories, shared variables, and assets below:
 
 ### Registered Categories
@@ -91,5 +99,5 @@ Skills must reference the existing central assets for their group instead of cre
   - `references/brain-structure.md`: Detailed map of the GAS knowledge base.
   - `${BRAIN_ROOT_PATH}/bulletin/`: Folder containing the daily bulletins.
 
-## 9. How to Add New Rules in the Future
+## 10. How to Add New Rules in the Future
 To add new rules that apply globally to all skills in this folder, simply edit this `AGENTS.md` file and append the new rule in the most appropriate section.
