@@ -182,7 +182,7 @@ patches = [
   "patch-env-google_vertex_credentials-samantha.md",
   "patch-env-discord.md",
   "patch-env-brain_mainfolder.md",
-  "patch-env-brain_personaldiary.md",
+  "patch-env-brain_personaljournal.md",
   "patch-env-brain_foodtracker.md",
   "patch-soul-chronicler.md",
   "patch-soul-measuretwice.md",

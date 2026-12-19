@@ -1,41 +1,41 @@
 ---
-name: personal-audio-diary
-description: "Use when processing, correcting, and formatting entries for the user's personal diary from either plain text messages or voice notes (including Hermes STT transcriptions), especially when triggered by phrases like 'Aggiungi al mio diario', 'Segna nel diario', 'Nota per il diario', or 'Add to my diary'. Handles optional STT transcription errors, structures monthly log entries, and maintains durable facts."
-version: 1.5.0
+name: personal-journal
+description: "Use when processing, correcting, and formatting entries for the user's personal journal from either plain text messages or voice notes (including Hermes STT transcriptions), especially when triggered by phrases like 'Aggiungi al mio diario', 'Segna nel diario', 'Nota per il diario', 'Add to my journal', or 'Add to my diary'. Handles optional STT transcription errors, structures monthly log entries, and maintains durable facts."
+version: 1.5.1
 author: Rainbowbreeze
 license: MIT
 metadata:
   hermes:
-    tags: [diary, text, transcription, voice-notes, personal]
+    tags: [journal, diary, text, transcription, voice-notes, personal]
     category: rainbowskills
 required_environment_variables:
-  - name: BRAIN_PERSONALDIARY_PATH
-    prompt: Personal Diary folder in the BRAIN knowledge repository 
-    help: Define where the personal diary notes folder should be, generally /opt/data/BRAIN/personal-diary
+  - name: BRAIN_PERSONALJOURNAL_PATH
+    prompt: Personal Journal folder in the BRAIN knowledge repository
+    help: Define where the personal journal notes folder should be, generally /opt/data/BRAIN/personal-journal
     required_for: full functionality
 ---
 
-# Personal Diary Processing & Management
+# Personal Journal Processing & Management
 
 ## Overview
-This skill guides the processing of the user's personal diary, accepting **both plain text messages and voice notes**. Because Hermes transcribes incoming audio via local speech-to-text (STT) and forwards the resulting text through the normal message queue, the agent cannot always reliably tell whether an entry was typed or spoken. To preserve strict privacy, all transcription and processing remain local. The primary goal is to turn incoming entries — whether clean written text or raw, phonetically distorted STT transcriptions — into accurate, polished Italian diary entries while updating chronological monthly logs and extracting durable life facts.
+This skill guides the processing of the user's personal journal, accepting **both plain text messages and voice notes**. Because Hermes transcribes incoming audio via local speech-to-text (STT) and forwards the resulting text through the normal message queue, the agent cannot always reliably tell whether an entry was typed or spoken. To preserve strict privacy, all transcription and processing remain local. The primary goal is to turn incoming entries — whether clean written text or raw, phonetically distorted STT transcriptions — into accurate, polished Italian journal entries while updating chronological monthly logs and extracting durable life facts.
 
 ## When to Use
-- When the user sends a diary entry as **plain text, a voice message, or an STT-transcribed message** (with or without a gateway voice-message marker), including explicit trigger phrases such as *"Aggiungi al mio diario"*, *"Segna nel diario"*, *"Nota per il diario"*, or *"Add to my diary"*.
+- When the user sends a journal entry as **plain text, a voice message, or an STT-transcribed message** (with or without a gateway voice-message marker), including explicit trigger phrases such as *"Aggiungi al mio diario"*, *"Segna nel diario"*, *"Nota per il diario"*, *"Add to my journal"*, or *"Add to my diary"*.
 - When the user asks "Puoi processare queste note?" or similar "catch-up" requests without explicitly providing the content (implying earlier text messages or gateway-transcribed voice notes are waiting to be logged).
-- When reviewing, updating, or maintaining the personal diary directory structure under `${BRAIN_PERSONALDIARY_PATH}/`.
-- When updating `${BRAIN_PERSONALDIARY_PATH}/life_facts.md`.
+- When reviewing, updating, or maintaining the personal journal directory structure under `${BRAIN_PERSONALJOURNAL_PATH}/`.
+- When updating `${BRAIN_PERSONALJOURNAL_PATH}/life_facts.md`.
 
 ## Workflow & Guidelines
 
-**Input-Agnostic Rule:** Because Hermes passes STT output into the normal text queue, do **not** rely on distinguishing voice notes from typed text unless an explicit signal is present (e.g., a gateway marker such as `[The user sent a voice message~ Here's what they said: "..."]`, an empty-text placeholder, a cached `.ogg` file, or obvious phonetic STT distortions). Run both typed text and transcribed audio through the same diary workflow, and apply audio/STT-specific rules (Sections 4, 5, 8, and 9) **only when those signals are present** — never over-correct or rewrite clean, intentional text.
+**Input-Agnostic Rule:** Because Hermes passes STT output into the normal text queue, do **not** rely on distinguishing voice notes from typed text unless an explicit signal is present (e.g., a gateway marker such as `[The user sent a voice message~ Here's what they said: "..."]`, an empty-text placeholder, a cached `.ogg` file, or obvious phonetic STT distortions). Run both typed text and transcribed audio through the same journal workflow, and apply audio/STT-specific rules (Sections 4, 5, 8, and 9) **only when those signals are present** — never over-correct or rewrite clean, intentional text.
 
 ### 1. Verification of Original Input
 - Always include the resolved date and the original input text (the user's typed text or raw STT transcript; if Hermes wrapped it in a voice-message marker, quote the inner text verbatim) at the very beginning of your response for the user's verification.
 - Format the date and original input like this:
   **Data Rilevata:** [YYYY-MM-DD] (e.g. "Mercoledì, 24 Agosto 2026")
   > «[Original Input / Raw Transcription Text]»
-- Keep the quoted original input verbatim in your response, and strip any leading routing command phrase (e.g., *"Aggiungi al mio diario:"*, *"Segna nel diario:"*, *"Nota per il diario:"*) from the polished/saved diary text.
+- Keep the quoted original input verbatim in your response, and strip any leading routing command phrase (e.g., *"Aggiungi al mio diario:"*, *"Segna nel diario:"*, *"Nota per il diario:"*, *"Add to my journal:"*) from the polished/saved journal text.
 - **If the input needed phonetic decoding, grammar/typo correction, or translation into Italian** (typical of STT transcripts or non-Italian messages), provide the polished Italian interpretation right below the quote. Example:
   *(Interpretazione corretta: «Ieri siamo stati a Torino...»)*
 - **If the input is already clean, coherent Italian** (needing no changes beyond optionally stripping a leading routing phrase), preserve the user's wording and **omit** the redundant `*(Interpretazione corretta: ...)*` line.
@@ -49,7 +49,7 @@ This skill guides the processing of the user's personal diary, accepting **both 
 If the user asks to "process these notes" but no new notes are in the immediate turn:
 - **Check Gateway Logs**: Run `strings ${HERMES_HOME}/logs/gateway.log | grep "inbound message"` to identify recent timestamps of received messages.
 - **Search Sessions**: Use `session_search()` with recent queries or date-based terms to find recent text messages or transcribed voice notes that might have been received but not yet written to the logs (often due to mid-turn interruptions).
-- **Verify Files**: Cross-reference the found notes with the latest entries in `${BRAIN_PERSONALDIARY_PATH}/logs/YYYY-MM.md` to ensure you don't create duplicates.
+- **Verify Files**: Cross-reference the found notes with the latest entries in `${BRAIN_PERSONALJOURNAL_PATH}/logs/YYYY-MM.md` to ensure you don't create duplicates.
 - **Gateway Errors**: If voice notes fail to reach the agent, check `${HERMES_HOME}/logs/gateway.log` for "unpack" errors. See [references/gateway-log-recovery.md](references/gateway-log-recovery.md) and [references/gateway-transcription-error-unpack.md](references/gateway-transcription-error-unpack.md).
 
 ### 4. Phonetic Decoding of STT Anomalies (When Applicable)
@@ -90,7 +90,7 @@ Run this fallback **only** when there is evidence of an untranscribed voice note
 3. **Merge & Process**: Once the transcript is obtained, proceed with the standard polishing and logging workflow.
 
 ### 6. File Updates and Structure
-The personal diary lives in `${BRAIN_PERSONALDIARY_PATH}/`. Every new entry requires:
+The personal journal lives in `${BRAIN_PERSONALJOURNAL_PATH}/`. Every new entry requires:
 
 #### Monthly Log (`logs/YYYY-MM.md`)
 Append the entry under the correct date. 
@@ -101,7 +101,7 @@ Append the entry under the correct date.
 3. **Midnight Boundary**: If system time is 00:00 - 04:00 AM, treat "oggi" or "stasera" as yesterday.
 4. **Ask User**: If ambiguity remains, stop and explicitly ask the user for the correct date *before* writing.
 
-**Standard Template for Log Entries (`${BRAIN_PERSONALDIARY_PATH}/logs/YYYY-MM.md`):**
+**Standard Template for Log Entries (`${BRAIN_PERSONALJOURNAL_PATH}/logs/YYYY-MM.md`):**
 ```markdown
 ## [YYYY-MM-DD] [Optional Day of Week]
 
@@ -121,13 +121,13 @@ Append the entry under the correct date.
 If the user uploaded/attached an image, save it completely unmodified (no AI processing, no visual edits):
 - Inquire/extract the current date: `YYYYMMDD`.
 - Infer a short, hyphenated, descriptive name in Italian (e.g., `visita-reggia-di-venaria`, `cena-famiglia`) strictly from the accompanying transcription/text notes of that session—never use AI vision models on the image itself.
-- Rename and copy/move the image to `${BRAIN_PERSONALDIARY_PATH}/images/YYYY/YYYYMMDD-nome-breve.ext` (where `YYYY` is the current year, maintaining the original extension).
+- Rename and copy/move the image to `${BRAIN_PERSONALJOURNAL_PATH}/images/YYYY/YYYYMMDD-nome-breve.ext` (where `YYYY` is the current year, maintaining the original extension).
 - Add a standard markdown link to the image in the monthly log under the entry (e.g., `![[Descrizione breve]](../images/YYYY/YYYYMMDD-nome-breve.ext)`).
 
 #### Life Facts (`life_facts.md`)
-Check if any *durable, long-term facts* emerged. Extract and append them. This skill only writes inside `${BRAIN_PERSONALDIARY_PATH}/` and never copies private diary entries or personal facts to external stores.
+Check if any *durable, long-term facts* emerged. Extract and append them. This skill only writes inside `${BRAIN_PERSONALJOURNAL_PATH}/` and never copies private journal entries or personal facts to external stores.
 
-**Standard Template for `${BRAIN_PERSONALDIARY_PATH}/life_facts.md`:**
+**Standard Template for `${BRAIN_PERSONALJOURNAL_PATH}/life_facts.md`:**
 ```markdown
 # Personal Life Facts
 
@@ -154,14 +154,14 @@ When the user runs tests (voice or text) or requests a privacy-based cleanup of 
 When a voice message is silent, contains only sighs, breathing, or background noise, the local Whisper model frequently hallucinates specific fixed Italian phrases (which arrive as normal text in the queue):
 - *«Sottotitoli e revisione a cura di QTSS»*
 - *«Sottotitoli creati dalla comunità Amara.org»*
-- **Handling:** If the incoming text matches these phrases exactly (with no surrounding diary content), do NOT treat it as actual user input. Address it humorously and politely as a known Whisper hallucination due to silence or background noise, ask the user if they'd like to repeat, and log the event as a system/silent test rather than an actual diary entry.
+- **Handling:** If the incoming text matches these phrases exactly (with no surrounding journal content), do NOT treat it as actual user input. Address it humorously and politely as a known Whisper hallucination due to silence or background noise, ask the user if they'd like to repeat, and log the event as a system/silent test rather than an actual journal entry.
 
 ### 9. Accidental / Ultra-short Inputs & Fragment Merging
-Sometimes the user might accidentally record a voice note on Discord (pressing the record button and lifting their finger immediately) or send a cut-off message. Because short **typed** messages can be completely valid diary entries — and audio arrives as text — apply this rule conservatively:
-- **Rule for Accidental Inputs**: Treat an input of **no more than 6 words** (ultra-short) as an accidental recording/message **only** when it contains no meaningful diary content, complete thought, mood, fact, narrative fragment, or explicit diary command with content (e.g., just a stray greeting, filler/noise, or a single clipped word — especially when accompanied by a voice-message marker). Do **not** discard short, intentional entries that express a complete thought or fact (e.g., *"Oggi sono davvero stanco"*, *"Giornata pesante ma produttiva"*) or carry an explicit diary command plus content (e.g., *"Aggiungi al diario: giornata fantastica"*). A bare routing phrase with no content (e.g., *"Aggiungi al mio diario"*) should still be treated as an incomplete fragment (wait/ask for the content) or accidental input.
+Sometimes the user might accidentally record a voice note on Discord (pressing the record button and lifting their finger immediately) or send a cut-off message. Because short **typed** messages can be completely valid journal entries — and audio arrives as text — apply this rule conservatively:
+- **Rule for Accidental Inputs**: Treat an input of **no more than 6 words** (ultra-short) as an accidental recording/message **only** when it contains no meaningful journal content, complete thought, mood, fact, narrative fragment, or explicit journal command with content (e.g., just a stray greeting, filler/noise, or a single clipped word — especially when accompanied by a voice-message marker). Do **not** discard short, intentional entries that express a complete thought or fact (e.g., *"Oggi sono davvero stanco"*, *"Giornata pesante ma produttiva"*) or carry an explicit journal command plus content (e.g., *"Aggiungi al diario: giornata fantastica"*). A bare routing phrase with no content (e.g., *"Aggiungi al mio diario"*) should still be treated as an incomplete fragment (wait/ask for the content) or accidental input.
 - **Handling of Accidental Inputs**: Ignore these inputs completely. Do not write them to the monthly logs, do not update `life_facts.md`, and do not save any associated files. If appropriate, politely and briefly acknowledge that the message/recording looked too short or accidental, and invite the user to resend or continue if it was intentional.
 - **Rule for Fragmented / Cut-off Messages**: If an ultra-short message (voice or text) contains an incomplete sentence or narrative hook (e.g., "martedì l'ho passato praticamente a...", "volevo dirti che...") and the user immediately follows up with a continuation message (often beginning with "Dicevo che...", "Stavo dicendo...", "Sì, ..."), do NOT treat them as separate or ignorable events.
-- **Handling of Fragmented Messages**: Hold the first fragment in context. Once the continuation is received, **merge** both inputs, provide a single clean/polished Italian entry (adding `*(Interpretazione corretta: ...)*` only if decoding/correction/translation was needed), and record them together under a single, unified log entry for that day. This keeps the monthly diary cohesive and preserves the original narrative flow.
+- **Handling of Fragmented Messages**: Hold the first fragment in context. Once the continuation is received, **merge** both inputs, provide a single clean/polished Italian entry (adding `*(Interpretazione corretta: ...)*` only if decoding/correction/translation was needed), and record them together under a single, unified log entry for that day. This keeps the monthly journal cohesive and preserves the original narrative flow.
 
 ## Common Pitfalls
 1. **Failing to include the original input:** The user needs to verify the original text or raw transcript to spot any misunderstanding or STT error. Always supply it in your response.
@@ -173,5 +173,5 @@ Sometimes the user might accidentally record a voice note on Discord (pressing t
 ## Verification Checklist
 - [ ] Resolved date and original input (typed text or raw STT transcript) included at the start of the response.
 - [ ] Leading routing phrase stripped from the saved/polished entry; `*(Interpretazione corretta: ...)*` included only when the input required decoding, correction, or translation into Italian.
-- [ ] Log entry appended to the correct `${BRAIN_PERSONALDIARY_PATH}/logs/YYYY-MM.md` file following the template.
-- [ ] Durable facts extracted to `${BRAIN_PERSONALDIARY_PATH}/life_facts.md` following the template (if applicable).
+- [ ] Log entry appended to the correct `${BRAIN_PERSONALJOURNAL_PATH}/logs/YYYY-MM.md` file following the template.
+- [ ] Durable facts extracted to `${BRAIN_PERSONALJOURNAL_PATH}/life_facts.md` following the template (if applicable).

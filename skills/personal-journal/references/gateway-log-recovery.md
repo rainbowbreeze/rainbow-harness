@@ -1,4 +1,4 @@
-# Gateway Log Recovery for Personal Diary
+# Gateway Log Recovery for Personal Journal
 
 When the user asks "Puoi processare queste note?" or "Process catch-up", and the notes are not in the current context window, use these steps to find the "lost" transcriptions.
 
@@ -6,10 +6,10 @@ When the user asks "Puoi processare queste note?" or "Process catch-up", and the
 The gateway logs every message it receives, including the automated transcription text from the STT provider.
 
 ```bash
-strings $HERMES_HOME/logs/gateway.log | grep "inbound message" | tail -n 20
+strings ${HERMES_HOME}/logs/gateway.log | grep "inbound message" | tail -n 20
 ```
 
-Look for messages from `user=RainbowDev` in the relevant diary chat (usually `chat=1510436308546224218`).
+Look for messages from `user=RainbowDev` in the relevant journal chat (usually `chat=1510436308546224218`).
 
 ## 2. Retrieve Transcripts via Session Search
 Timestamps in the log correspond to session starts. Use `session_search()` to find sessions created around those times.
@@ -29,10 +29,10 @@ Once the session is identified, read it to find the system-generated transcripti
 `[The user sent a voice message~ Here's what they said: "..."]`
 
 ## 4. Deduplication
-Before writing to `$BRAIN_PERSONALDIARY_PATH/logs/YYYY-MM.md`, always check the last 3-5 entries in the current month's log to ensure the note hasn't already been processed.
+Before writing to `${BRAIN_PERSONALJOURNAL_PATH}/logs/YYYY-MM.md`, always check the last 3-5 entries in the current month's log to ensure the note hasn't already been processed.
 
 ```bash
-tail -n 50 $BRAIN_PERSONALDIARY_PATH/logs/YYYY-MM.md
+tail -n 50 ${BRAIN_PERSONALJOURNAL_PATH}/logs/YYYY-MM.md
 ```
 
 ## 5. Local Transcription Fallback (Plan B)
@@ -45,7 +45,7 @@ import os
 # 1. Identify the latest file in audio_cache
 # 2. Run transcription
 model = WhisperModel("base", device="cpu", compute_type="int8")
-audio_path = os.path.expandvars("$HERMES_HOME/audio_cache/latest_file.ogg")
+audio_path = os.path.expandvars("${HERMES_HOME}/audio_cache/latest_file.ogg")
 segments, info = model.transcribe(audio_path, beam_size=5, language="it")
 
 full_transcript = " ".join([s.text for s in segments])
