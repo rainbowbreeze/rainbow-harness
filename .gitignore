@@ -1,3 +1,12 @@
+# OS & editor artifacts
 .DS_Store
+**/.DS_Store
+Thumbs.db
 
+# Personal local scratch scripts
+resume-agent.sh
 resume-agent*.sh
+
+# Dependencies & temporary files
+node_modules/
+*.tmp
