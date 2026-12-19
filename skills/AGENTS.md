@@ -46,7 +46,9 @@ required_environment_variables:
 
 ## 5. Scripting & Code Quality Rules
 When writing or maintaining Python or shell scripts within the `scripts/` folder of any skill:
-- **Dependency Management First:** All Python scripts must be executable using `uv run --with <package>` to ensure they run in isolated environments without requiring global dependency installation. Do not assume packages are globally available.
+- **Standard Library First & Python Execution:** Prefer implementing skill Python scripts using **only the Python standard library** (zero third-party dependencies) whenever feasible.
+  - **Stdlib-only skills:** If a skill's Python scripts use only the Python standard library, `SKILL.md` MUST invoke them directly with `python3` (e.g., `python3 <path-to-skill>/scripts/my_script.py ...`) instead of `uv` / `uv run`, because `uv` is not installed inside `hermes-agent`.
+  - **Skills with third-party dependencies:** Only when external packages are strictly unavoidable, document and invoke them using `uv run --with <package>` (or the environment's dedicated virtual environment `python3` when `uv` is unavailable), and never assume third-party packages are globally installed.
 - **Absolute Path Resolution:** Scripts must never use hardcoded absolute paths or rely on relative `../` paths for data storage. They must always read the storage location dynamically from the Environment Variables defined in the `SKILL.md` frontmatter (e.g., `os.environ.get("BRAIN_ROOT_PATH")`).
 - **Graceful Error Handling:** Scripts should never fail silently. If a script encounters an error (e.g., missing file, network timeout), it must print a clear, human-readable error message to `stderr` so the agent can read the error and explain the problem to the user.
 - **Standardized CLI Arguments:** All Python scripts must use the standard library `argparse` with clear `--help` descriptions. Positional arguments should be avoided in favor of explicit flags (e.g., `--title`, `--url`) to prevent the LLM from passing arguments in the wrong order.

@@ -2,7 +2,7 @@
 name: manage-projects
 description: >-
   Use this skill when the user asks to list active projects, create a new project, archive an existing project, append ideas, tasks, or updates to a project, or ingest a meeting transcription of a project to extract discussion summaries, attendees, key facts, decisions, and action items.
-version: 1.3.0
+version: 1.3.1
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -40,8 +40,8 @@ Before performing any operation, verify that `${BRAIN_PROJECTS_PATH}` is set and
 This skill includes a deterministic, stdlib-only Python CLI at `scripts/projects_manager.py` that reads `${BRAIN_PROJECTS_PATH}` automatically.
 - **Always use `scripts/projects_manager.py`** for bootstrapping, listing/discrepancy checks, creating, archiving, reactivating, saving resources, saving/merging meeting notes, and appending `## Logs`. **Do not manually edit `projects.md`, move project folders, or edit `project_status` frontmatter.**
 - Reserve direct edits to `README.md` strictly for narrative/list content (`## Ideas`, `## Scope & Objectives`, `## Tasks & Next Steps`, `## Resources & References`).
-- **Execution:** Dynamically resolve the absolute path to `scripts/projects_manager.py` (relative to this skill directory) and run it with `uv run <path-to-skill>/scripts/projects_manager.py <command> ...` (fallback to `python3` only if `uv` is unavailable). All subcommands automatically bootstrap `${BRAIN_PROJECTS_PATH}/`, `archive/`, and `projects.md` (with `## Project Types`), and print errors to `stderr` on failure.
-  - Explicit bootstrap check: `uv run <path-to-skill>/scripts/projects_manager.py init`
+- **Execution:** Dynamically resolve the absolute path to `scripts/projects_manager.py` (relative to this skill directory) and run it directly with `python3 <path-to-skill>/scripts/projects_manager.py <command> ...`. All subcommands automatically bootstrap `${BRAIN_PROJECTS_PATH}/`, `archive/`, and `projects.md` (with `## Project Types`), and print errors to `stderr` on failure.
+  - Explicit bootstrap check: `python3 <path-to-skill>/scripts/projects_manager.py init`
 
 ## Project Directory Structure
 All active and archived projects under `${BRAIN_PROJECTS_PATH}/` follow this minimal layout:
@@ -79,7 +79,7 @@ When creating a project:
 ## Capabilities
 
 ### 1. List Active Projects
-1. Run `uv run <path-to-skill>/scripts/projects_manager.py list` (pass `--include-archived` if the user also asks for archived projects).
+1. Run `python3 <path-to-skill>/scripts/projects_manager.py list` (pass `--include-archived` if the user also asks for archived projects).
 2. Format the returned JSON `projects` array as a clean Markdown table (`Project Slug`, `Status`, `Type`, `Description`, `Project Folder`).
 3. **Discrepancy Check:** Explicitly report any non-empty entries under `discrepancies` (`missing_from_index`, `stale_in_index`, `status_mismatches`).
 
@@ -93,7 +93,7 @@ When creating a project:
    6. Optional Target Date (`YYYY-MM-DD`)
 2. **Execute Deterministic Creation:**
    ```bash
-   uv run <path-to-skill>/scripts/projects_manager.py create \
+   python3 <path-to-skill>/scripts/projects_manager.py create \
      --name "<Project Name>" \
      --description "<Project Description>" \
      --type "<confirmed-kebab-type>" \
@@ -107,7 +107,7 @@ When creating a project:
 1. If the exact slug is unknown, run `list` to identify it (ask the user if ambiguous).
 2. Run:
    ```bash
-   uv run <path-to-skill>/scripts/projects_manager.py archive \
+   python3 <path-to-skill>/scripts/projects_manager.py archive \
      --slug "<YYYYMM-project_slug>" \
      --log "<Exact user prompt in original language>"
    ```
@@ -118,7 +118,7 @@ When creating a project:
 2. **Narrative/List Edits:** Update the appropriate section(s) in `README.md` in English: `## Ideas`, `## Scope & Objectives`, `## Tasks & Next Steps` (append or check off), `## Resources & References`, or `## Meetings`.
 3. **Saving Project Files (if any):** When attaching or saving files to the project, copy them deterministically into `resources/` with a `YYYYMMDD-` prefix:
    ```bash
-   uv run <path-to-skill>/scripts/projects_manager.py save-resource \
+   python3 <path-to-skill>/scripts/projects_manager.py save-resource \
      --slug "<YYYYMM-project_slug>" \
      --source "<path-to-source-file>" \
      --link-label "<Display Label>" \
@@ -127,7 +127,7 @@ When creating a project:
    *(Add `--name "<slug-name>"` or `--date "YYYY-MM-DD"` if needed; omit `--log` if calling `log` separately below.)*
 4. **Append Immutable Log:** Unless already logged by `save-resource --log`, run:
    ```bash
-   uv run <path-to-skill>/scripts/projects_manager.py log \
+   python3 <path-to-skill>/scripts/projects_manager.py log \
      --slug "<YYYYMM-project_slug>" \
      --entry "<Exact user prompt in original language>"
    ```
@@ -196,7 +196,7 @@ Use this workflow when the user provides a meeting transcription (pasted inline,
    Apply all user clarifications and write in English (except `## Logs`):
    - **Project Pre-Step (if approved):**
      - New project: run `create` per Capability 2 (passing `--allow-new-type` if a new type was confirmed).
-     - Reactivate archived project: run `uv run <path-to-skill>/scripts/projects_manager.py reactivate --slug "<YYYYMM-project_slug>" --log "<Exact user prompt>"`.
+     - Reactivate archived project: run `python3 <path-to-skill>/scripts/projects_manager.py reactivate --slug "<YYYYMM-project_slug>" --log "<Exact user prompt>"`.
    - **Save or Merge Meeting Note via CLI:** Prepare the English Markdown body containing these sections:
      ```markdown
      ## Attendees
@@ -218,7 +218,7 @@ Use this workflow when the user provides a meeting transcription (pasted inline,
      ```
      Then invoke `save-meeting` (which deterministically generates YAML frontmatter, creates `meetings/` on demand, enforces `YYYYMMDD-` naming/collisions, archives `--transcript-file` if provided, inserts/updates `## Meetings` above `## Logs` in `README.md`, and appends `## Logs`):
      ```bash
-     uv run <path-to-skill>/scripts/projects_manager.py save-meeting \
+     python3 <path-to-skill>/scripts/projects_manager.py save-meeting \
        --slug "<YYYYMM-project_slug>" \
        --title "<Meeting Title>" \
        --date "YYYY-MM-DD" \

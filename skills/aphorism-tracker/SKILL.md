@@ -1,7 +1,7 @@
 ---
 name: aphorism-tracker
 description: Use to save or retrieve text/image quotes or aphorisms to the BRAIN.
-version: 1.2.0
+version: 1.2.1
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -57,6 +57,6 @@ Use this skill to process and save phrases, quotes, and aphorisms provided by th
 
 ## 3. Retrieving a Random Aphorism
 When the user asks for a random aphorism:
-1. Execute the script `scripts/get_random_aphorism.py` using `uv run` and pass the path to the aphorisms JSON file using the `--file` argument: 
-   `uv run scripts/get_random_aphorism.py --file ${BRAIN_APHORISMS_PATH}/aphorisms.json`.
+1. Execute the script `scripts/get_random_aphorism.py` using `python3` and pass the path to the aphorisms JSON file using the `--file` argument: 
+   `python3 scripts/get_random_aphorism.py --file ${BRAIN_APHORISMS_PATH}/aphorisms.json`.
 2. Display the returned formatted text to the user exactly as it is outputted by the script. Do not add extra commentary.

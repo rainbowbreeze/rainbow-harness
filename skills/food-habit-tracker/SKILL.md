@@ -1,7 +1,7 @@
 ---
 name: food-habit-tracker
 description: "Use when the user shares a food photo, describes a meal in text or voice (e.g., 'Segna nei pasti', 'Ho mangiato...', 'Log this meal', 'Track this food'), or asks for a weekly food summary. Identifies dishes and ingredients and logs them in Italian to weekly files under ${BRAIN_FOODTRACKER_PATH}."
-version: 1.0.0
+version: 1.1.0
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -18,7 +18,7 @@ required_environment_variables:
 # Food Habit Tracker
 
 ## Overview
-This skill maintains an objective weekly food log in Italian under `${BRAIN_FOODTRACKER_PATH}/` from meal photos or text/voice descriptions, using a deterministic CLI script (`scripts/log_meal.py`).
+This skill maintains an objective weekly food log in Italian under `${BRAIN_FOODTRACKER_PATH}/` from meal photos or text/voice descriptions, using a deterministic, stdlib-only CLI script (`scripts/log_meal.py`).
 
 ## When to Use
 - When the user uploads a photo of a meal or snack.
@@ -46,25 +46,25 @@ Follow these steps in order:
    - **Deferred / ambiguous photo uploads:** Chat platforms often strip EXIF metadata. If a photo arrives without context at an unusual time (e.g., 03:00 or 16:00), **ask the user to confirm the meal date/time and meal type** before logging instead of blindly trusting the file modification time.
    - **Default meal-type windows (`Europe/Rome`):** `05:00–10:30` → `Colazione`, `12:00–14:30` → `Pranzo`, `19:00–22:30` → `Cena`, otherwise `Snack`.
 
-4. **Execute `scripts/log_meal.py`:**
-   - **Text-only meal (no external dependencies):**
+4. **Execute `scripts/log_meal.py` (stdlib only — always use `python3`):**
+   - **Text-only meal:**
      ```bash
-     uv run <path-to-skill>/scripts/log_meal.py \
+     python3 <path-to-skill>/scripts/log_meal.py \
        --summary "Pasta al pomodoro e insalata mista" \
        --item "Pasta al pomodoro" \
        --item "Insalata mista" \
        --meal-type "Pranzo" \
        --date "2026-12-18T13:15:00"
      ```
-   - **Photo meal (uses Pillow for EXIF timestamp extraction when available):**
+   - **Photo meal (extracts EXIF timestamp from JPEG/PNG/WebP/TIFF via stdlib, falling back to file modification time):**
      ```bash
-     uv run --with pillow <path-to-skill>/scripts/log_meal.py \
+     python3 <path-to-skill>/scripts/log_meal.py \
        --image "<path-to-image>" \
        --summary "Risotto ai funghi porcini" \
        --item "Risotto ai funghi porcini" \
        --notes "Porzione media"
      ```
-   - Omit `--meal-type`, `--date`, `--image`, `--item`, or `--notes` when not applicable. Fallback to `python3` only if `uv` is unavailable.
+   - Omit `--meal-type`, `--date`, `--image`, `--item`, or `--notes` when not applicable.
    - If the script exits non-zero, read `stderr` and report the exact error to the user.
 
 5. **Confirm Concisely:**

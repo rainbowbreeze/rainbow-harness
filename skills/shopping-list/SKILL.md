@@ -2,7 +2,7 @@
 name: shopping-list
 description: >-
   Use this skill when the user asks to add items to the shopping list, says something ran out (e.g., 'mi manca il latte', 'sono finite le sottilette', 'add to shopping list'), registers or saves habitual products into the catalog without adding them to the shopping list (e.g., 'aggiungi al catalogo', 'salva nel catalogo senza comprarlo'), checks what needs to be bought, browses or updates recurring product preferences (brand, format, quantity, store, estimated price, or multiple online URLs), filters the list by store, or closes a completed shopping trip.
-version: 1.0.0
+version: 1.0.1
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -34,7 +34,7 @@ Invoke this skill when the user asks to:
 
 ## Core Invariants
 
-1. **CLI-Only Data Mutation:** Never hand-edit `catalogo.json`, `lista.json`, `lista.md`, `config.json`, `history.jsonl`, or `storico.md`. Dynamically resolve `<path-to-skill>/scripts/shopping.py` and run it via `uv run <path-to-skill>/scripts/shopping.py <command> ... --json` (fallback to `python3` only if `uv` is unavailable).
+1. **CLI-Only Data Mutation:** Never hand-edit `catalogo.json`, `lista.json`, `lista.md`, `config.json`, `history.jsonl`, or `storico.md`. Dynamically resolve `<path-to-skill>/scripts/shopping.py` and run it directly via `python3 <path-to-skill>/scripts/shopping.py <command> ... --json`.
 2. **Environment Variable Check:** Verify `${BRAIN_SHOPPINGLIST_PATH}` is set and non-empty before running commands. If missing, halt and ask the user to configure `${BRAIN_SHOPPINGLIST_PATH}`.
 3. **Language Split:**
    - Skill instructions, CLI flags, and scripts are in **English**.
@@ -68,7 +68,7 @@ Follow these steps in order when the user names one or more needed items:
 
 1. **Batch Lookup First:** Resolve all mentioned items in a single CLI call using repeatable `--query` flags:
    ```bash
-   uv run <path-to-skill>/scripts/shopping.py lookup \
+   python3 <path-to-skill>/scripts/shopping.py lookup \
      --query "latte" \
      --query "sottilette" \
      --query "yogurt greco" \
@@ -111,7 +111,7 @@ Follow these steps in order:
 
 1. **Batch Lookup First:** Check all mentioned products against existing entries in a single call to prevent duplicates:
    ```bash
-   uv run <path-to-skill>/scripts/shopping.py lookup \
+   python3 <path-to-skill>/scripts/shopping.py lookup \
      --query "caffè" \
      --query "tonno" \
      --json
@@ -120,7 +120,7 @@ Follow these steps in order:
    - **`status: "not_found"`:**
      - If the user already supplied the essential details (product name plus brand/format/usual quantity where relevant, or explicitly asked to save with defaults), infer obvious `aisle` and `store` and immediately run `catalog add ... --json` — **do not run `list add`**.
        ```bash
-       uv run <path-to-skill>/scripts/shopping.py catalog add \
+       python3 <path-to-skill>/scripts/shopping.py catalog add \
          --name "Caffè Qualità Oro 250g" \
          --id "caffe" \
          --alias "caffè" --alias "caffe" \
@@ -146,7 +146,7 @@ Follow these steps in order:
    ```
 4. **Browsing the Catalog** (*"Mostrami il catalogo"*, *"Cosa c'è nel catalogo della farmacia?"*):
    ```bash
-   uv run <path-to-skill>/scripts/shopping.py catalog list --json
+   python3 <path-to-skill>/scripts/shopping.py catalog list --json
    # Optional filters: --store "Farmacia" | --aisle "Dispensa" | --search "latte" | --chat
    ```
    Reply in Italian using the rendered `markdown` (pass `--chat` on Discord/Slack; omit conversational filler).
@@ -156,7 +156,7 @@ Follow these steps in order:
 1. **One-time exception** (*"Stavolta prendi il latte parzialmente scremato"*):
    - Modify only the active list with `--override` (leaves `catalogo.json` untouched):
      ```bash
-     uv run <path-to-skill>/scripts/shopping.py list add \
+     python3 <path-to-skill>/scripts/shopping.py list add \
        --item "latte" \
        --name "Latte parzialmente scremato UHT 1L" \
        --override --json
@@ -164,7 +164,7 @@ Follow these steps in order:
 2. **Permanent preference change** (*"Da ora prendo il latte senza lattosio"*):
    - Update the catalog and sync non-overridden active entries:
      ```bash
-     uv run <path-to-skill>/scripts/shopping.py catalog update \
+     python3 <path-to-skill>/scripts/shopping.py catalog update \
        --item "latte" \
        --name "Latte senza lattosio UHT 1L" \
        --sync-active --json
@@ -175,7 +175,7 @@ Follow these steps in order:
 1. Capture `--price` (`1,89`, `1.89`, `€1,89`, or `clear`), optional `--price-unit`, and repeatable `--url` (`"https://..."` or `"Label=https://..."`) whenever provided.
 2. Add a catalog product with price and multiple online store URLs:
    ```bash
-   uv run <path-to-skill>/scripts/shopping.py catalog add \
+   python3 <path-to-skill>/scripts/shopping.py catalog add \
      --name "Latte intero UHT 1L" \
      --id "latte" \
      --alias "latte" --alias "cartone di latte" \
@@ -188,14 +188,14 @@ Follow these steps in order:
    ```
 3. Append extra URLs later and sync them to the active list:
    ```bash
-   uv run <path-to-skill>/scripts/shopping.py catalog url-add \
+   python3 <path-to-skill>/scripts/shopping.py catalog url-add \
      --item "latte" \
      --url "Carrefour=https://www.carrefour.it/example-latte" \
      --sync-active --json
    ```
 4. Update price/URL on an active entry and persist back to the catalog:
    ```bash
-   uv run <path-to-skill>/scripts/shopping.py list update \
+   python3 <path-to-skill>/scripts/shopping.py list update \
      --item "latte" \
      --price "1,95" \
      --sync-catalog --json
@@ -205,7 +205,7 @@ Follow these steps in order:
 
 1. Run:
    ```bash
-   uv run <path-to-skill>/scripts/shopping.py list show --json
+   python3 <path-to-skill>/scripts/shopping.py list show --json
    # Optional filters: --store "Farmacia" | --aisle "Dispensa" | --unchecked-only | --chat
    ```
    *(Pass `--chat` when replying on Discord or Slack so links render as `[Label](<https://...>)` and suppress link previews.)*
@@ -225,19 +225,19 @@ Follow these steps in order:
 
 1. **Mid-trip partial check-off** (*"Ho già preso latte e uova"*):
    ```bash
-   uv run <path-to-skill>/scripts/shopping.py list check --item "latte" --item "uova" --json
+   python3 <path-to-skill>/scripts/shopping.py list check --item "latte" --item "uova" --json
    ```
    *(Undo with `list uncheck --item ...`; drop without buying with `list remove --item ...`.)*
 2. **Closing a shopping trip** (*"Ho fatto la spesa"*, *"Ho fatto la spesa in farmacia"*, *"Ho fatto la spesa ma non ho trovato le sottilette"*):
    ```bash
    # Check off & remove all bought items, keeping excluded/not-found items on the active list:
-   uv run <path-to-skill>/scripts/shopping.py close --except "sottilette" --json
+   python3 <path-to-skill>/scripts/shopping.py close --except "sottilette" --json
 
    # Close only one store (leaves other stores intact):
-   uv run <path-to-skill>/scripts/shopping.py close --store "Farmacia" --json
+   python3 <path-to-skill>/scripts/shopping.py close --store "Farmacia" --json
 
    # Close only items manually or CLI-checked (- [x]):
-   uv run <path-to-skill>/scripts/shopping.py close --checked-only --json
+   python3 <path-to-skill>/scripts/shopping.py close --checked-only --json
    ```
 3. **Passive Learning at Checkout:** If the user reports buying a different brand/variant or paying a new price during checkout (e.g., *"Ho preso il latte fresco a 2,10€ invece dell'UHT"*), update the active entry first via `list update` (without `--sync-catalog`) so `history.jsonl` and `storico.md` record what was actually bought, then run `close`, and briefly ask in Italian whether to update the catalog preference/price permanently (`catalog update`).
 4. **Checkout Confirmation Template (Italian — omit conversational filler):**
