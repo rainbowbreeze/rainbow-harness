@@ -162,7 +162,6 @@ patches = [
   "patch-env-google_vertex_credentials-samantha.md",
   "patch-env-discord.md",
   "patch-env-brain_mainfolder.md",
-  "patch-env-brain_shoppinglist.md",
   "patch-soul-samantha.md",
   "patch-soul-measuretwice.md",
 ]
@@ -259,8 +258,9 @@ patches = [
   "patch-env-google_vertex_credentials-yellowfamily.md",
   "patch-env-discord.md",
   "patch-env-brain_mainfolder.md",
-  "patch-env-brain_healthrecords.md",
+  "patch-env-brain_shoppinglist.md",
   "patch-env-brain_todosdb.md",
+  "patch-env-brain_healthrecords.md",
   "patch-soul-yellowfamily.md",
   "patch-soul-measuretwice.md",
   "patch-soul-replyinitalian.md",
