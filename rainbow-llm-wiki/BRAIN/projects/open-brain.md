@@ -1,21 +1,19 @@
 ---
 type: project
 id: open-brain
-title: Open Brain
-aliases: ["gbrain-claudie", "markdown-brain"]
+title: "Open Brain (Test Example)"
+aliases: ["Open Brain", "rainbow-wiki", "markdown-brain"]
 status: in-progress
 owner: "people/ada-lovelace"
 repo: "https://github.com/example/open-brain"
 tags: [knowledge-base, markdown, ai, memory]
 relations:
-  - target: "people/ada-lovelace"
-    type: "lead"
   - target: "companies/analytical-engine-corp"
     type: "sponsor"
 updated_at: "2026-08-13"
 ---
 
-# Open Brain
+# Open Brain (Test Example)
 
 > A zero-database, pure Markdown personal intelligence system maintained by AI agents.
 

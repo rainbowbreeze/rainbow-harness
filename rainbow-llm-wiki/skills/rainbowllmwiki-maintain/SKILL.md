@@ -1,45 +1,60 @@
 ---
 name: rainbowllmwiki-maintain
-version: 1.2.0
-description: Knowledge base health, linting, dead link detection, and audit protocol for ${BRAIN_PATH}/
+version: 2.0.0
+description: Knowledge base health, linting, dead link detection, version inspection, and audit protocol for the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:
   hermes:
     category: rainbowskills
     tags: [wiki, llm-wiki, maintain, lint, audit]
 required_environment_variables:
-  - name: BRAIN_PATH
-    prompt: Where can I store the wiki files?
-    help: Path to store the wiki files
+  - name: RAINBOW_WIKI_PATH
+    prompt: Where are the wiki files stored?
+    help: Full path to the dedicated wiki directory (e.g. /path/to/brain/wiki)
     required_for: full functionality
 ---
 
 # Knowledge Base Health & Maintenance Protocol
 
-Regular maintenance procedures to ensure the `${BRAIN_PATH}/` knowledge base stays clean, consistent, and error-free.
+Regular maintenance procedures to ensure the `${RAINBOW_WIKI_PATH}/` knowledge base stays clean, consistent, and error-free.
+
+> **Concurrency Note:** This version does not support atomic multi-file updates or concurrent writers. Do not run maintenance concurrently with active ingest/enrich sessions.
 
 ---
 
 ## 1. Automated Health Audit Checklist
 
-Run the validation and indexing suite:
+Run the full validation, indexing, and inspection suite:
 ```bash
-bun ${BRAIN_PATH}/.scripts/lint.mjs
-bun ${BRAIN_PATH}/.scripts/index.mjs
-bun ${BRAIN_PATH}/.scripts/graph.mjs
-bun ${BRAIN_PATH}/.scripts/stats.mjs
+bun ${RAINBOW_WIKI_PATH}/.scripts/version.mjs
+bun ${RAINBOW_WIKI_PATH}/.scripts/lint.mjs
+bun ${RAINBOW_WIKI_PATH}/.scripts/index.mjs
+bun ${RAINBOW_WIKI_PATH}/.scripts/graph.mjs
+bun ${RAINBOW_WIKI_PATH}/.scripts/stats.mjs
 ```
 
-The linter and indexer verify:
-1. **Frontmatter Integrity**: All files have valid YAML frontmatter with mandatory fields (`type`, `id`, `title`, `updated_at`).
-2. **Broken Internal Links**: Detects broken relative markdown links (`[Target](../category/file.md)`).
-3. **Duplicate Aliases**: Identifies colliding alias strings across multiple entities.
-4. **Two-Layer Compliance**: Confirms the presence of `---` page layer divider.
+The automated suite verifies:
+1. **Framework Version**: Checks installed `.version` against the upstream update channel.
+2. **Frontmatter Integrity & Partitioning**: All entity files include all **8 mandatory Universal Base fields** (`type`, `id`, `title`, `aliases`, `status`, `tags`, `relations`, `updated_at`), valid binding `status` enum (`active | draft | in-progress | on-hold | closed | archived`), `type` $\leftrightarrow$ directory coherence, `YYYY/` year-partitioning for `meetings/` and `events/`, lowercase kebab-case `id`, and real calendar dates (`YYYY-MM-DD`).
+3. **Strict Identifier Uniqueness**: Detects collisions across active entities for `id`, `title`, `aliases`, `emails`, and normalized `phones`.
+4. **Single Source of Truth Relations & Links**: Validates domain relation fields (`owner`, `principal`, `digital_animator`, `contacts`, `participants`, `company` slug, `lead_investor`), explicit `relations:`, and human-readable Markdown links (catching broken paths, self-references, redundant `relations:` duplicates, and path traversal escaping `${RAINBOW_WIKI_PATH}`).
+5. **Two-Layer & Timeline Compliance**: Confirms the presence of `---` followed by `## Timeline` on every active entity page.
+6. **Hygiene & Cache Checks**: Validates `.version` and `graph.json` integrity, and flags misplaced `.md` files in the wiki root, orphaned `.raw/` sidecars, and unclassified items waiting in `${RAINBOW_WIKI_PATH}/inbox/`.
 
 ---
 
 ## 2. Manual Maintenance Tasks
 
-- **Empty Inbox**: Review `${BRAIN_PATH}/inbox/` files, walk `${BRAIN_PATH}/RESOLVER.md`, and refile them into permanent directories.
-- **Prune Open Threads**: Check `Open Threads` sections across active pages; move resolved items to the `## Timeline` section.
-- **Orphan Page Linking**: Identify pages with zero incoming backlinks and link them to their relevant parent projects, companies, or concepts.
+- **Empty Inbox**: Review `${RAINBOW_WIKI_PATH}/inbox/` files, walk `${RAINBOW_WIKI_PATH}/RESOLVER.md`, refile them into permanent directories, and confirm `${RAINBOW_WIKI_PATH}/log.md` exists and follows the canonical log format.
+- **Prune Open Threads**: List all active threads via CLI:
+  ```bash
+  bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --open-threads
+  ```
+  Remove resolved items from `## Open Threads` and prepend resolution entries to `## Timeline`.
+- **Orphan Page Linking**: Identify completely isolated active pages (zero incoming **and** zero outgoing links):
+  ```bash
+  bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --orphans
+  ```
+  Link isolated pages to their relevant projects, companies, schools, people, or concepts. *(Note: newly logged pages with outgoing links and zero incoming backlinks are normal and are not considered orphans.)*
+- **Log Maintenance Run**: Append a `MAINTAIN` entry to `${RAINBOW_WIKI_PATH}/log.md`:
+  `- **YYYY-MM-DD** | \`MAINTAIN\` | \`.\` — Completed health audit (0 lint errors; <summary of actions>).`

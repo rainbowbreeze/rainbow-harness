@@ -1,58 +1,76 @@
 ---
 name: rainbowllmwiki-ingest
-version: 1.2.0
-description: Ingestion protocol for capturing notes, meetings, articles, and raw data into ${BRAIN_PATH}/
+version: 2.0.0
+description: Ingestion protocol for capturing notes, meetings, articles, events, deals, schools, projects, writing, and raw data into the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:
   hermes:
     category: rainbowskills
     tags: [wiki, llm-wiki, ingest, capture]
 required_environment_variables:
-  - name: BRAIN_PATH
-    prompt: Where can I store the wiki files?
-    help: Path to store the wiki files
+  - name: RAINBOW_WIKI_PATH
+    prompt: Where are the wiki files stored?
+    help: Full path to the dedicated wiki directory (e.g. /path/to/brain/wiki)
     required_for: full functionality
 ---
 
 # Ingestion Protocol
 
-Guidelines for capturing raw inputs and turning them into structured knowledge inside `${BRAIN_PATH}/`.
+Guidelines for capturing raw inputs and turning them into structured knowledge inside `${RAINBOW_WIKI_PATH}/`.
 
 ---
 
 ## 1. Routing Input Sources
 
-When receiving new content:
+Always consult `${RAINBOW_WIKI_PATH}/RESOLVER.md` before creating a file. Route each incoming source as follows:
 
 1. **Meeting Transcripts & Calendar Invites**:
-   - Save full transcript and synthesis into `${BRAIN_PATH}/meetings/YYYY-MM-DD-title.md`.
-   - Extract action items and decisions.
-   - Extract attendee metadata (all email addresses, phone numbers, affiliations, roles).
-   - Trigger `skills/rainbowllmwiki-enrich/SKILL.md` for all meeting attendees to enrich their profiles and contact info.
+   - Save synthesis, decisions, action items, `## Timeline`, and full raw transcript below `---` into `${RAINBOW_WIKI_PATH}/meetings/YYYY/YYYY-MM-DD-title.md` (year-partitioned; use `../../` for relative links to other domains).
+   - List attendees in `participants:` (automatically extracted as graph relations — do not duplicate them in `relations:`).
+   - Extract attendee metadata (emails, phone numbers, affiliations, roles).
+   - Trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` for all meeting attendees and referenced organizations.
 2. **Emails, Messages & Contact Notes**:
-   - Extract sender and recipient email addresses, phone numbers, titles, and company affiliations.
-   - Trigger `skills/rainbowllmwiki-enrich/SKILL.md` for all involved people.
-3. **Quick Notes & Fleeting Thoughts**:
-   - Walk `${BRAIN_PATH}/RESOLVER.md`. If destination is unambiguous (e.g. idea `${BRAIN_PATH}/ideas/`, mental model `${BRAIN_PATH}/concepts/`), write directly to destination.
-   - If ambiguous write to `${BRAIN_PATH}/inbox/slug.md`.
-4. **Articles & Web Research**:
-   - Extract core concepts into `${BRAIN_PATH}/concepts/` or ideas into `${BRAIN_PATH}/ideas/`.
-   - Store raw reference snapshot in `${BRAIN_PATH}/sources/` if large/immutable.
-5. **Per-Entity Raw Dumps (vCards, API dumps, CSVs)**:
-   - Store per-person or per-company raw files in `${BRAIN_PATH}/people/.raw/` or `${BRAIN_PATH}/companies/.raw/`.
-   - Trigger `skills/rainbowllmwiki-enrich/SKILL.md` to parse all emails, phones, and social links into structured dossiers.
-6. **Conferences, Summits & Events**:
-   - Save event overview, agenda highlights, connections made, and takeaways into `${BRAIN_PATH}/events/YYYY-MM-DD-event-name.md`.
-   - Trigger `skills/rainbowllmwiki-enrich/SKILL.md` for speakers, organizers, and contacts met (capturing business cards, emails, phone numbers).
+   - Extract sender/recipient emails, phone numbers, titles, and company or school affiliations.
+   - Trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` for all involved entities.
+3. **Schools & Educational Institutions**:
+   - File school complexes, campuses, and educational institutes into `${RAINBOW_WIKI_PATH}/schools/school-name-city.md` (evaluated before `companies/`).
+   - Trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` for principals, digital animators, and key school contacts.
+4. **Deals, Term Sheets & Financial Transactions**:
+   - Capture investment rounds, term sheets, or commercial partnerships into `${RAINBOW_WIKI_PATH}/deals/company-round-year.md`.
+   - Link to the target company and lead investors, triggering `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` as needed.
+5. **Active Projects & Specifications**:
+   - Capture active builds, repos, or assigned initiatives into `${RAINBOW_WIKI_PATH}/projects/project-name.md`.
+   - If promoting an existing idea from `${RAINBOW_WIKI_PATH}/ideas/`, move it to `projects/`, update `type: project` and `status: in-progress`, rewrite inbound links/relations, and log `GRADUATE` in `log.md`.
+6. **Long-Form Essays, Articles & Drafts (Original Writing)**:
+   - Save original essays, speeches, or narrative prose drafts into `${RAINBOW_WIKI_PATH}/writing/title-or-topic.md` (keeping `## Draft Content` above `---` and `## Timeline` below `---`).
+7. **Quick Notes & Fleeting Thoughts**:
+   - Walk `${RAINBOW_WIKI_PATH}/RESOLVER.md`. If destination is unambiguous (e.g. unbuilt idea $\to$ `${RAINBOW_WIKI_PATH}/ideas/`, teachable mental model $\to$ `${RAINBOW_WIKI_PATH}/concepts/`), write directly to destination.
+   - If ambiguous, write to `${RAINBOW_WIKI_PATH}/inbox/slug.md` using the `inbox/README.md` template.
+8. **External Articles, Research & Bulk Snapshots**:
+   - Extract core concepts into `${RAINBOW_WIKI_PATH}/concepts/` or ideas into `${RAINBOW_WIKI_PATH}/ideas/`.
+   - Store large/immutable reference snapshots or bulk exports in `${RAINBOW_WIKI_PATH}/sources/source-name-YYYY-MM-DD.md`.
+9. **Per-Entity Raw Dumps (vCards, API dumps, CSVs)**:
+   - Store per-person or per-company raw files in `${RAINBOW_WIKI_PATH}/people/.raw/` or `${RAINBOW_WIKI_PATH}/companies/.raw/` prefixed with `<entity-id>-`.
+   - Trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` to parse contact metadata into structured dossiers.
+10. **Conferences, Summits & Events**:
+    - Save event overview, agenda highlights, connections made, and takeaways into `${RAINBOW_WIKI_PATH}/events/YYYY/YYYY-MM-DD-event-name.md` (year-partitioned; use `../../` for relative links to other domains).
+    - Trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` for speakers, organizers, and contacts met.
 
 ---
 
 ## 2. Ingest Checklist
 
-- [ ] Check `${BRAIN_PATH}/RESOLVER.md` for proper target directory.
-- [ ] Ensure valid YAML frontmatter is included.
-- [ ] Establish Two-Layer structure: Compiled synthesis on top, raw transcript/source excerpt below `---`.
-- [ ] Extract all personal/contact details (multiple emails, phone numbers, handles) for person entities.
-- [ ] Trigger reciprocal cross-links on referenced entities.
-- [ ] Log entry in `${BRAIN_PATH}/log.md`.
-
+- [ ] Check `${RAINBOW_WIKI_PATH}/RESOLVER.md` for the single canonical target directory (using `meetings/YYYY/` and `events/YYYY/` for chronological domains).
+- [ ] Run `bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --lookup "<name-or-contact>"` before creating a new entity to prevent duplicates.
+- [ ] Include all 8 mandatory YAML frontmatter fields (`type`, `id`, `title`, `aliases`, `status` from the binding 6-value enum, `tags`, `relations`, `updated_at`).
+- [ ] Do NOT duplicate `emails`/`phones` inside `aliases`, and do NOT duplicate domain relation fields (`owner`, `principal`, `digital_animator`, `contacts`, `participants`, `company` slug, `lead_investor`) inside `relations:` — they are extracted automatically into the graph.
+- [ ] Follow Two-Layer structure: Compiled Truth above `---`, and `## Timeline` (newest entry prepended at top) below `---`.
+- [ ] Trigger reciprocal cross-links on referenced entities when appropriate.
+- [ ] Rebuild indexes, graph, and validate:
+  ```bash
+  bun ${RAINBOW_WIKI_PATH}/.scripts/index.mjs
+  bun ${RAINBOW_WIKI_PATH}/.scripts/graph.mjs
+  bun ${RAINBOW_WIKI_PATH}/.scripts/lint.mjs
+  ```
+- [ ] Append an `INGEST` entry to `${RAINBOW_WIKI_PATH}/log.md`:
+  `- **YYYY-MM-DD** | \`INGEST\` | \`<dir>/<slug>.md\` — Concise summary of ingested source.`

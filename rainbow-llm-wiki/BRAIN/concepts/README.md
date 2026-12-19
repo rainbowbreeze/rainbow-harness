@@ -22,8 +22,10 @@ type: concept
 id: concept-slug
 title: Concept Name
 aliases: ["Alternate Name"]
-domain: Knowledge Architecture
+status: active # active | draft | in-progress | on-hold | closed | archived
 tags: [mental-model, taxonomy]
+relations: []
+domain: Knowledge Architecture
 updated_at: "YYYY-MM-DD"
 ---
 

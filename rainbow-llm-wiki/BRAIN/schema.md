@@ -1,13 +1,13 @@
 # schema.md — Knowledge Base Schema & Conventions
 
-> **Version:** 1.1.0 (Pure Local Markdown Edition)  
-> This specification defines the structural conventions, frontmatter schemas, two-layer page architecture, and epistemic discipline for all knowledge files in the brain.
+> **Edition:** Pure Local Markdown Edition (canonical framework version tracked in `version.json` / `${RAINBOW_WIKI_PATH}/.version`).
+> This specification defines the structural conventions, frontmatter schemas, two-layer page architecture, event log format, and epistemic discipline for all knowledge files in the wiki.
 
 ---
 
 ## 1. The Two-Layer Page Architecture
 
-Every page in this knowledge base is split into two distinct structural layers by a horizontal rule (`---`):
+Every entity page in this knowledge base is split into two distinct structural layers by a horizontal rule (`---`), with a `## Timeline` section always present below `---`:
 
 ```markdown
 ---
@@ -38,48 +38,60 @@ Every page in this knowledge base is split into two distinct structural layers b
 
 ### Above the Line: Compiled Truth (Synthesis)
 - **Mutable & Pre-computed**: Updated and rewritten whenever new information arrives.
-- **Executive Summary**: The first blockquote must provide immediate context so anyone reading the top 5 lines understands the current state of play.
+- **Executive Summary**: The first blockquote above the first `## ` heading must provide immediate context so anyone reading the top 5 lines understands the current state of play.
 - **State & Beliefs**: Contains high-signal structured assessments and current operational status.
-- **Open Threads**: Active items currently requiring action. When resolved, they are removed from here and logged in the Timeline below.
+- **Open Threads**: Active items currently requiring action. When resolved, they are removed from here and recorded in `## Timeline` below.
 
 ### Below the Line: Timeline (Evidence Log)
-- **Immutable & Append-Only**: Never delete or rewrite past timeline entries.
-- **Reverse Chronological**: Newest entries at the top of the Timeline section.
+- **Immutable**: Never delete or rewrite past timeline entries.
+- **Reverse Chronological (Prepend at Top)**: Always **prepend** new entries at the very top of `## Timeline` so the newest entry appears first.
+- **Mandatory Across All Domains**: Every entity page (including `meetings/`, `writing/`, `sources/`, `inbox/`, and `archive/`) MUST contain a `## Timeline` heading below `---`. Domains with raw attachments (such as `meetings/` transcripts) place them in a separate heading below `## Timeline`.
 - **Format**: `- **YYYY-MM-DD** | [Source Type: Source Description] — Clear description of what happened or what was observed.`
 
 ---
 
 ## 2. Universal Base Frontmatter Schema (MANDATORY)
 
-Every entity file in this knowledge base—whether a built-in standard domain or a newly created custom domain—**MUST** inherit and include these core fields:
+Every entity file in this knowledge base—whether a built-in standard domain or a newly created custom domain—**MUST** include **all 8 core fields** below. All 8 fields are strictly enforced as errors by `lint.mjs`:
 
 ```yaml
 ---
-type: "<domain_singular>"   # e.g., person, company, project, concept, idea, meeting, deal, writing, personal, household, hiring
+type: "<domain_singular>"   # e.g., person, company, school, project, concept, idea, meeting, event, deal, writing, source
 id: "<canonical-slug>"      # matches filename without .md (lowercase, kebab-case)
 title: "<Human Readable Title>"
-aliases: ["<Variant 1>", "<Variant 2>"] # array of alternate names, handles, emails, or abbreviations
-status: active              # active | draft | in-progress | on-hold | closed | archived
-tags: ["tag1", "tag2"]      # categorization tags
-relations:                  # typed bidirectional links to other entities
+aliases: ["<Variant 1>", "<Variant 2>"] # array of alternate names, nicknames, abbreviations, or handles (use [] if none)
+status: active              # BINDING ENUM: active | draft | in-progress | on-hold | closed | archived
+tags: ["tag1", "tag2"]      # categorization tags (use [] if none)
+relations:                  # typed links to other entities (use [] if none)
   - target: "<directory>/<target-slug>"
     type: "<relationship-type>" # e.g., founder, collaborator, investor, parent-project, depends-on
-updated_at: "YYYY-MM-DD"    # ISO date of last modification
+updated_at: "YYYY-MM-DD"    # valid ISO calendar date of last modification
 ---
 ```
 
-### Domain-Specific Fields (Extensions)
+> [!IMPORTANT]
+> **Binding `status` Enum:** The `status` field is strictly restricted to the 6 values:
+> `active` | `draft` | `in-progress` | `on-hold` | `closed` | `archived`.
+> No other status values are permitted in any domain; `lint.mjs` fails on any out-of-enum value.
+
+### Domain-Specific Fields & Single Source of Truth for Relations
+The knowledge graph (`graph.mjs`, `stats.mjs`, `query.mjs`) uses **frontmatter as the Single Source of Truth**:
+- **Auto-extracted Domain Relation Fields**: `owner`, `principal`, `digital_animator`, `contacts`, `participants`, `company` (when formatted as a `<dir>/<slug>` path), and `lead_investor` are automatically extracted as typed edges and validated by `lint.mjs`. **Do NOT duplicate these targets inside `relations:`**.
+- **`relations:` Array**: Use `relations:` strictly for additional typed relationships not covered by a dedicated domain field (e.g., `founder`, `sponsor`, `keynote-speaker`, `manifesto-subscriber`, `review-target`).
+- **Markdown Body Links**: Links inside the Markdown body (e.g., `[Ada Lovelace](../people/ada-lovelace.md)`) are for human readability and navigation only (validated against broken paths by `lint.mjs`, not double-counted as graph edges).
+
 Domain-specific fields are additive extensions on top of the Universal Base Schema:
 - **Person**: `role`, `company`, `emails`, `phones`, `location`, `website`
 - **Company**: `stage`, `industry`, `website`
-- **School**: `city`, `addresses`, `class_levels`, `principal`, `digital_animator`, `contacts`, `patti_digitali_pavesi`
+- **School**: `city`, `addresses`, `class_levels`, `principal`, `digital_animator`, `contacts`, `patti_digitali_pavesi`, `patti_digitali_subscribed_at`
 - **Project**: `owner`, `repo`
 - **Meeting**: `date`, `participants`
 - **Event**: `start_date`, `end_date`, `location`, `url`
 - **Deal**: `company`, `stage`, `amount`, `lead_investor`
 - **Concept**: `domain`
 - **Idea**: `target_domain`
-- **Custom Domains** (e.g. `hiring`, `personal`, `household`): define domain-specific keys in addition to the base schema.
+- **Source**: `source_type`, `acquired_at`, `origin_url`
+- **Custom Domains** (e.g. `hiring`, `personal`, `household`): define domain-specific keys in addition to the 8 mandatory base fields.
 
 ---
 
@@ -93,10 +105,10 @@ Contextual assertions and personality assessments are high-value but prone to ha
    - `self-described`: Stated by the subject themselves (e.g., in an interview, bio, podcast, or tweet).
    - `inferred`: Deductions or patterns analyzed across multiple data points.
 3. **Confidence Scoring**:
-   - `high`: 5+ direct interactions or corroborated by multiple primary sources.
+   - `high`: 5+ direct interactions, corroborated by multiple primary sources, or direct user correction.
    - `medium`: 2–4 interactions or single reliable primary source.
    - `low`: 1 brief mention, second-hand report, or speculative inference.
-4. **Primacy of User Corrections**: Direct user corrections override any inference immediately without requiring corroboration.
+4. **Primacy of User Corrections**: Direct user corrections override any inference immediately without requiring corroboration (follow `rainbowllmwiki-correct`).
 
 Example format:
 ```markdown
@@ -108,16 +120,18 @@ Example format:
 
 ---
 
-## 4. Canonical Slugs & Aliases
+## 4. Canonical Slugs, Aliases & Strict Lookup Uniqueness
 
-1. **Canonical Slugs**:
+1. **Canonical Slugs (`id`)**:
+   - Must be lowercase kebab-case (`/^[a-z0-9]+(?:-[a-z0-9]+)*$/`) and exactly match the filename without `.md`.
    - People: `first-last.md` (e.g., `ada-lovelace.md`, `alan-turing.md`)
    - Companies: `company-name.md` (e.g., `acme-corp.md`, `openai.md`)
    - Collision resolution: If two entities share a name, disambiguate with domain or company: `john-smith-acme.md`, `john-smith-venture.md`.
-2. **Aliases Array in Frontmatter**:
-   - Every variant name, email address, phone number, Twitter/X handle, nickname, or misspelling must be listed in `aliases`.
-   - All entries in `emails` and `phones` must also be included in `aliases` to ensure cross-reference indexability.
-   - Before creating any new entity, the agent must check all existing `aliases` to prevent duplicate creation.
+2. **Aliases vs. Contact Fields (Single Source of Truth)**:
+   - List alternate names, nicknames, abbreviations, official codes, and social handles (`@handle`) in `aliases`.
+   - **Do NOT duplicate `emails` or `phones` into `aliases`.** Both `index.mjs` and `lint.mjs` automatically index and validate uniqueness across `id`, `title`, `aliases`, `emails`, and normalized `phones`.
+   - Every lookup identifier (`id`, `title`, `aliases`, `emails`, normalized `phones`) MUST be globally unique across all active entities; collisions fail `lint.mjs`.
+   - Before creating any new entity, run `bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --lookup "<name-or-contact>"` to prevent duplicates.
 
 ---
 
@@ -129,16 +143,14 @@ Example format:
 type: person
 id: ada-lovelace
 title: Ada Lovelace
-aliases: ["Augusta Ada King", "Countess of Lovelace", "ada@example.com", "ada.lovelace@analytical.org", "+44 20 7946 0991", "@adalovelace"]
-status: active # active | dormant | former
+aliases: ["Augusta Ada King", "Countess of Lovelace", "@adalovelace"]
+status: active
 tags: [computing, algorithm-design, pioneer]
 relations:
-  - target: "companies/analytical-engine-project"
+  - target: "companies/analytical-engine-corp"
     type: "collaborator"
-  - target: "people/charles-babbage"
-    type: "close-collaborator"
 role: Mathematician & Computing Pioneer
-company: Analytical Engine Project
+company: Analytical Engine Corp
 emails: ["ada@example.com", "ada.lovelace@analytical.org"]
 phones: ["+44 20 7946 0991"]
 location: "London, UK"
@@ -154,12 +166,12 @@ type: company
 id: acme-corp
 title: Acme Corporation
 aliases: ["Acme Inc", "Acme Labs", "acme.com"]
-status: active # active | acquired | dead | evaluating
+status: active
 tags: [devtools, infrastructure]
 relations:
   - target: "people/jane-doe"
     type: "founder"
-stage: Series A # Seed | Series A | Series B | Growth | Public | Non-profit
+stage: Series A
 industry: Developer Tools
 website: "https://acme.example.com"
 updated_at: "2026-08-13"
@@ -190,10 +202,6 @@ contacts:
 patti_digitali_pavesi: true
 patti_digitali_subscribed_at: "2024-10-15"
 relations:
-  - target: "people/mario-rossi"
-    type: "principal"
-  - target: "people/anna-bianchi"
-    type: "digital-animator"
   - target: "concepts/patti-digitali-pavesi"
     type: "manifesto-subscriber"
 updated_at: "2026-08-15"
@@ -207,7 +215,7 @@ type: project
 id: knowledge-engine
 title: Knowledge Engine
 aliases: ["kb-engine"]
-status: in-progress # planning | in-progress | on-hold | completed | archived
+status: in-progress
 tags: [knowledge-base, markdown, ai]
 relations: []
 owner: "people/first-last"
@@ -238,7 +246,7 @@ type: idea
 id: automated-backlink-linter
 title: Automated Backlink Linter
 aliases: []
-status: raw # raw | evaluating | validated | discarded | graduated
+status: draft
 tags: [linter, graph, markdown]
 relations: []
 target_domain: Developer Tools
@@ -246,14 +254,14 @@ updated_at: "2026-08-13"
 ---
 ```
 
-### Meeting (`meetings/YYYY-MM-DD-title.md`)
+### Meeting (`meetings/YYYY/YYYY-MM-DD-title.md`)
 ```yaml
 ---
 type: meeting
 id: 2026-08-13-architecture-review
 title: Knowledge Base Architecture Review
 aliases: []
-status: completed
+status: closed
 tags: [architecture, review]
 relations:
   - target: "projects/knowledge-engine"
@@ -265,14 +273,14 @@ updated_at: "2026-08-13"
 ---
 ```
 
-### Event (`events/YYYY-MM-DD-event-name.md`)
+### Event (`events/YYYY/YYYY-MM-DD-event-name.md`)
 ```yaml
 ---
 type: event
 id: 2026-10-12-ai-developer-summit
 title: AI Developer Summit 2026
 aliases: ["AI Dev Summit", "#AIDev2026"]
-status: upcoming # upcoming | attending | speaking | completed | cancelled
+status: active
 tags: [conference, ai, devtools]
 relations:
   - target: "companies/organizer-slug"
@@ -281,7 +289,7 @@ relations:
     type: "speaker"
 start_date: "2026-10-12"
 end_date: "2026-10-14"
-location: "San Francisco, CA" # or "Virtual"
+location: "San Francisco, CA"
 url: "https://example.com/event"
 updated_at: "2026-08-14"
 ---
@@ -294,11 +302,9 @@ type: deal
 id: acme-series-a-2026
 title: Acme Corp Series A
 aliases: []
-status: closed # evaluating | term-sheet | closed | passed
+status: closed
 tags: [venture-capital, series-a]
-relations:
-  - target: "companies/acme-corp"
-    type: "target-company"
+relations: []
 company: "companies/acme-corp"
 stage: Series A
 amount: "$15M"
@@ -314,21 +320,75 @@ type: writing
 id: zero-database-knowledge-systems
 title: Zero-Database Knowledge Systems for AI Agents
 aliases: []
-status: draft # idea | outline | draft | published
+status: draft
 tags: [essays, architecture, ai-memory]
 relations: []
 updated_at: "2026-08-13"
 ---
 ```
 
+### Source (`sources/source-name-YYYY-MM-DD.md`)
+```yaml
+---
+type: source
+id: industry-report-2026-08-13
+title: Industry Report 2026
+aliases: []
+status: active
+tags: [source, reference]
+relations: []
+source_type: pdf-extract
+acquired_at: "2026-08-13"
+origin_url: "https://example.com/report"
+updated_at: "2026-08-13"
+---
+```
+
 ---
 
-## 6. Creating New Custom Domains
+## 6. Event Log Format (`log.md`)
 
-When creating a new custom entity directory (e.g., `${BRAIN_PATH}/hiring/` or `${BRAIN_PATH}/personal/`):
-1. Create directory `${BRAIN_PATH}/<domain>/`.
-2. Create `${BRAIN_PATH}/<domain>/README.md` defining:
+`${RAINBOW_WIKI_PATH}/log.md` is an **append-only chronological** audit trail of wiki operations (newest entries appended at the bottom). Every entry MUST follow this exact single-line format:
+
+```markdown
+- **YYYY-MM-DD** | `EVENT_TYPE` | `<target-rel-path-or-.>` — Concise 1-line summary.
+```
+
+Canonical `EVENT_TYPE` values:
+- `SYSTEM_INIT` — Initial wiki setup
+- `SYSTEM_UPGRADE` — Framework upgrade
+- `MIGRATE` — Versioned schema/data migration applied across wiki files
+- `INGEST` — New source, meeting, event, or note captured
+- `ENRICH` — Entity dossier updated with new intelligence
+- `CORRECT` — Direct user fact correction applied
+- `MERGE` — Duplicate entity merged into survivor
+- `GRADUATE` — Entity promoted across domains (e.g., `ideas/` $\to$ `projects/`)
+- `MAINTAIN` — Health audit, inbox triage, or cleanup completed
+
+Example:
+```markdown
+- **2026-08-15** | `ENRICH` | `people/ada-lovelace.md` — Added contact details and updated beliefs from meeting notes.
+- **2026-08-16** | `MERGE` | `people/ada-lovelace.md` — Merged duplicate `people/a-lovelace.md` into `people/ada-lovelace.md`.
+```
+
+---
+
+## 7. Creating Custom Domains & User Customizations (`.custom/`)
+
+All user-specific framework customizations belong in `${RAINBOW_WIKI_PATH}/.custom/` (created empty on installation and **never overwritten** by framework upgrades). Never edit files inside `${RAINBOW_WIKI_PATH}/.scripts/`.
+
+When creating a new custom entity directory (e.g., `${RAINBOW_WIKI_PATH}/hiring/` or `${RAINBOW_WIKI_PATH}/personal/`):
+1. Create directory `${RAINBOW_WIKI_PATH}/<domain>/`.
+2. Create `${RAINBOW_WIKI_PATH}/<domain>/README.md` defining:
    - Section 1: **What Goes Here**
    - Section 2: **What Does NOT Go Here**
-   - Section 3: **Page Template** using the Universal Base Frontmatter Schema.
-3. Add the new domain to `MECE_DIRS` in `scripts/lint.js`, `scripts/index.js`, `scripts/graph.js`, `scripts/stats.js`.
+   - Section 3: **Page Template** using all 8 mandatory Universal Base Frontmatter fields, the binding `status` enum, and `---` + `## Timeline`.
+3. All scripts in `${RAINBOW_WIKI_PATH}/.scripts/` automatically discover non-hidden custom domain directories via `lib.mjs`. To customize their display titles or ordering without losing changes on upgrade, create `${RAINBOW_WIKI_PATH}/.custom/domains.json`:
+   ```json
+   {
+     "domains": [
+       { "dir": "hiring", "title": "Hiring (`hiring/`)" },
+       { "dir": "personal", "title": "Personal (`personal/`)" }
+     ]
+   }
+   ```

@@ -1,8 +1,8 @@
 ---
 type: company
 id: analytical-engine-corp
-title: Analytical Engine Corp
-aliases: ["Analytical Engines", "Engine Corp"]
+title: "Analytical Engine Corp (Test Example)"
+aliases: ["Analytical Engine Corp", "Analytical Engines", "Engine Corp"]
 stage: Growth
 industry: Computing Hardware & Systems
 website: "https://analytical-engine.example.com"
@@ -14,7 +14,7 @@ relations:
 updated_at: "2026-08-13"
 ---
 
-# Analytical Engine Corp
+# Analytical Engine Corp (Test Example)
 
 > Pioneer organization developing mechanical general-purpose computing architectures.
 

@@ -21,12 +21,14 @@
 type: deal
 id: company-round-year
 title: Company Round Year
+aliases: []
+status: closed # active | draft | in-progress | on-hold | closed | archived
+tags: [tag1, tag2]
+relations: [] # company and lead_investor are extracted automatically
 company: "companies/company-slug"
 stage: Series A
 amount: "$10M"
 lead_investor: "people/investor-slug"
-status: closed # evaluating | term-sheet | closed | passed
-tags: [tag1, tag2]
 updated_at: "YYYY-MM-DD"
 ---
 
@@ -38,13 +40,16 @@ updated_at: "YYYY-MM-DD"
 - **Company:** [Company Name](../companies/company-slug.md)
 - **Round / Valuation:** Stage @ Valuation
 - **Key Investors:** [Investor Name](../people/investor-slug.md)
-- **Status:** Closed / Passed
+- **Status:** Closed
 
 ## Rationale & Deal Dynamics
 - Investment thesis, competitive dynamics, and diligence findings.
 
 ## Open Threads
 - Outstanding legal docs, wire status, or board setup.
+
+## See Also
+- [Company Name](../companies/company-slug.md)
 
 ---
 

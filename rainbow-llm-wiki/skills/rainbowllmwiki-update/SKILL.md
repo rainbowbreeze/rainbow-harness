@@ -1,22 +1,36 @@
 ---
 name: rainbowllmwiki-update
-version: 1.2.0
-description: Update to the latest upstream version of Rainbow LLM Wiki
+version: 2.0.0
+description: Install or safely upgrade Rainbow LLM Wiki into the dedicated wiki directory with pinned git refs and Bun/Node validation
 author: Rainbowbreeze
 metadata:
   hermes:
     category: rainbowskills
     tags: [wiki, llm-wiki, update, upgrade, install]
 required_environment_variables:
-  - name: BRAIN_PATH
+  - name: RAINBOW_WIKI_PATH
     prompt: Where are the wiki files stored?
-    help: Path where the wiki files are located
+    help: Full path to the dedicated wiki directory (e.g. /path/to/brain/wiki)
     required_for: full functionality
 ---
 
-# Framework Upgrade Protocol
+# Framework Install & Upgrade Protocol
 
-To install or update, execute the following instruction:
-```
-Read and execute the instructions at https://github.com/rainbowbreeze/rainbow-harness/raw/refs/heads/main/rainbow-llm-wiki/INSTALL_FOR_AGENTS.md to install, or update, the wiki 
-```
+Follow these steps to install or upgrade Rainbow LLM Wiki safely:
+
+1. **Confirm Target & Ref**:
+   - Ensure `RAINBOW_WIKI_PATH` is explicitly set to the dedicated wiki folder (installation fails immediately if unset).
+   - Optionally pin `WIKI_UPSTREAM_REF` to a verified Git release tag or commit SHA (defaults to `main`).
+2. **Inspect & Execute Upstream Guide**:
+   Read and follow the pre-flight checks, operator confirmation gate, safe staging, and verification steps in:
+   ```text
+   https://raw.githubusercontent.com/rainbowbreeze/rainbow-harness/${WIKI_UPSTREAM_REF:-main}/rainbow-llm-wiki/INSTALL_FOR_AGENTS.md
+   ```
+   > **Safety Rule:** Always run Phase 1 (Pre-Flight) first and wait for explicit operator confirmation before executing Phase 2 (download, file sync, and automatic versioned migrations via `migrate.mjs`). User entity pages, custom domains, and `${RAINBOW_WIKI_PATH}/.custom/` are always preserved; workspace `AGENTS.md`, `skills/RESOLVER.md`, `skills/rainbowllmwiki-*`, and `.scripts/*.mjs` are overwritten with the new release.
+3. **Preview or Re-run Versioned Migrations (Optional)**:
+   - Inspect pending or applied schema migrations at any time:
+     ```bash
+     bun ${RAINBOW_WIKI_PATH}/.scripts/migrate.mjs --list
+     bun ${RAINBOW_WIKI_PATH}/.scripts/migrate.mjs --dry-run
+     ```
+   - During upgrades, `INSTALL_FOR_AGENTS.md` automatically executes all pending SemVer-gated migrations between `PREVIOUS_VERSION` and `UPSTREAM_VERSION` before running `lint.mjs` in Phase 3.

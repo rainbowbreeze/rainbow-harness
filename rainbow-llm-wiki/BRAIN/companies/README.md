@@ -1,14 +1,15 @@
 # Companies (`companies/`) — Directory Resolver
 
-> **Primary Home for:** Companies, startups, VC funds, non-profits, and institutions.
+> **Primary Home for:** Non-educational companies, startups, VC funds, non-profits, and organizations.
 
 ---
 
 ## 1. What Goes Here
-- Any corporate or institutional organization.
+- Any non-educational corporate or commercial organization.
 - Slug convention: `company-name.md` (lowercase, hyphens for spaces).
 
 ## 2. What Does NOT Go Here
+- Educational institutions or school complexes [`schools/`](../schools/README.md)
 - Human founders or executives [`people/`](../people/README.md)
 - Specific financial deals or rounds [`deals/`](../deals/README.md)
 - Internal software projects [`projects/`](../projects/README.md)
@@ -23,14 +24,14 @@ type: company
 id: company-slug
 title: Company Name
 aliases: ["Alternate Name", "domain.com"]
-stage: Series A
-industry: Developer Tools
-website: "https://example.com"
-status: active
+status: active # active | draft | in-progress | on-hold | closed | archived
 tags: [tag1, tag2]
 relations:
   - target: "people/founder-slug"
     type: "founder"
+stage: Series A
+industry: Developer Tools
+website: "https://example.com"
 updated_at: "YYYY-MM-DD"
 ---
 

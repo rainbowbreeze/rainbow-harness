@@ -1,23 +1,19 @@
 #!/usr/bin/env node
 
 /**
- * @file version.js
+ * @file version.mjs
  * @description Zero-dependency version tracking and update checker utility for the Rainbow LLM Wiki.
- * Reads the installed version from BRAIN/.version and workspace version.json,
- * and optionally probes upstream GitHub to verify if a newer release exists.
+ * Reads the installed version from ${RAINBOW_WIKI_PATH}/.version and workspace version.json,
+ * and checks upstream GitHub (against update_channel, default "main") unless --offline/--no-check is passed.
  */
 
 import fs from 'fs';
 import path from 'path';
 import https from 'https';
-import { getBrainDir } from './resolve-brain.mjs';
-
-// Resolve the brain data directory (Data Plane) and workspace root (Execution Plane)
-const brainDir = getBrainDir();
-const workspaceRoot = path.resolve(brainDir, '..');
+import { getWikiDir, getWorkspaceRoot, isMainModule } from './resolve-brain.mjs';
 
 /**
- * Parses a Semantic Versioning (SemVer) string into [major, minor, patch, preRelease].
+ * Parses a Semantic Versioning (SemVer) string into { major, minor, patch, preRelease, valid }.
  * @param {string} versionStr - e.g. "1.1.0", "v1.2.0-beta.1"
  * @returns {{ major: number, minor: number, patch: number, preRelease: string, valid: boolean }}
  */
@@ -26,8 +22,10 @@ export function parseSemver(versionStr) {
     if (!versionStr || typeof versionStr !== 'string') {
       return { major: 0, minor: 0, patch: 0, preRelease: '', valid: false };
     }
-    const cleanStr = versionStr.trim().replace(/^v/, '');
-    const [core, preRelease = ''] = cleanStr.split('-');
+    const cleanStr = versionStr.trim().replace(/^v/, '').split('+')[0];
+    const dashIdx = cleanStr.indexOf('-');
+    const core = dashIdx >= 0 ? cleanStr.slice(0, dashIdx) : cleanStr;
+    const preRelease = dashIdx >= 0 ? cleanStr.slice(dashIdx + 1) : '';
     const parts = core.split('.').map(p => parseInt(p, 10));
 
     if (parts.length < 1 || isNaN(parts[0])) {
@@ -41,13 +39,13 @@ export function parseSemver(versionStr) {
       preRelease,
       valid: true
     };
-  } catch (err) {
+  } catch {
     return { major: 0, minor: 0, patch: 0, preRelease: '', valid: false };
   }
 }
 
 /**
- * Compares two SemVer version strings.
+ * Compares two SemVer 2.0.0 version strings (including numeric pre-release identifiers).
  * @param {string} v1 - First version (e.g. upstream version)
  * @param {string} v2 - Second version (e.g. installed version)
  * @returns {number} 1 if v1 > v2, -1 if v1 < v2, 0 if v1 === v2
@@ -56,40 +54,64 @@ export function compareSemver(v1, v2) {
   const p1 = parseSemver(v1);
   const p2 = parseSemver(v2);
 
-  // Compare major
   if (p1.major !== p2.major) return p1.major > p2.major ? 1 : -1;
-  // Compare minor
   if (p1.minor !== p2.minor) return p1.minor > p2.minor ? 1 : -1;
-  // Compare patch
   if (p1.patch !== p2.patch) return p1.patch > p2.patch ? 1 : -1;
 
-  // Pre-release handling: absence of pre-release means higher precedence than presence
+  // Absence of pre-release has higher precedence than a pre-release
   if (p1.preRelease === '' && p2.preRelease !== '') return 1;
   if (p1.preRelease !== '' && p2.preRelease === '') return -1;
-  if (p1.preRelease !== p2.preRelease) {
-    return p1.preRelease.localeCompare(p2.preRelease);
+  if (p1.preRelease === p2.preRelease) return 0;
+
+  // SemVer 2.0.0 §11.4 dot-separated pre-release comparison
+  const ids1 = p1.preRelease.split('.');
+  const ids2 = p2.preRelease.split('.');
+  const maxLen = Math.max(ids1.length, ids2.length);
+  const isNumeric = s => /^\d+$/.test(s);
+
+  for (let i = 0; i < maxLen; i++) {
+    if (i >= ids1.length) return -1;
+    if (i >= ids2.length) return 1;
+    const a = ids1[i];
+    const b = ids2[i];
+    if (a === b) continue;
+
+    const aNum = isNumeric(a);
+    const bNum = isNumeric(b);
+    if (aNum && bNum) {
+      return Number(a) > Number(b) ? 1 : -1;
+    }
+    // Numeric identifiers always have lower precedence than non-numeric identifiers
+    if (aNum !== bNum) return aNum ? -1 : 1;
+    return a > b ? 1 : -1;
   }
 
   return 0;
 }
 
 /**
- * Reads local installed version information from BRAIN/.version and version.json.
+ * Reads local installed version information from ${RAINBOW_WIKI_PATH}/.version and workspace version.json.
+ * Separates `ref` (pinned install ref) from `updateChannel` (branch/ref queried for upstream updates).
+ * @param {string} [explicitWikiDir]
+ * @param {string} [explicitWorkspaceRoot]
  * @returns {object} Object containing installed version and metadata
  */
-export function getInstalledVersion() {
+export function getInstalledVersion(explicitWikiDir, explicitWorkspaceRoot) {
+  const wikiDir = getWikiDir(explicitWikiDir);
+  const workspaceRoot = explicitWorkspaceRoot || getWorkspaceRoot(wikiDir);
+
   const result = {
     version: '0.0.0',
     isLegacy: false,
     installedAt: null,
     upstream: 'rainbowbreeze/rainbow-harness',
     ref: 'main',
+    updateChannel: 'main',
     source: 'unknown'
   };
 
   try {
-    // 1. Try reading from BRAIN/.version (Primary Data Plane marker)
-    const versionFilePath = path.join(brainDir, '.version');
+    const versionFilePath = path.join(wikiDir, '.version');
     if (fs.existsSync(versionFilePath)) {
       const rawContent = fs.readFileSync(versionFilePath, 'utf-8');
       const parsed = JSON.parse(rawContent);
@@ -98,16 +120,16 @@ export function getInstalledVersion() {
         result.installedAt = parsed.installed_at || null;
         result.upstream = parsed.upstream || result.upstream;
         result.ref = parsed.ref || result.ref;
-        result.source = 'BRAIN/.version';
+        result.updateChannel = parsed.update_channel || 'main';
+        result.source = '.version';
         return result;
       }
     }
   } catch (err) {
-    console.warn(`⚠️ Warning reading ${path.join(brainDir, '.version')}:`, err.message);
+    console.warn(`⚠️ Warning reading ${path.join(wikiDir, '.version')}:`, err.message);
   }
 
   try {
-    // 2. Fallback: check workspace version.json
     const versionJsonPath = path.join(workspaceRoot, 'version.json');
     if (fs.existsSync(versionJsonPath)) {
       const rawContent = fs.readFileSync(versionJsonPath, 'utf-8');
@@ -123,21 +145,34 @@ export function getInstalledVersion() {
     console.warn(`⚠️ Warning reading ${path.join(workspaceRoot, 'version.json')}:`, err.message);
   }
 
-  // 3. Unversioned legacy install
   result.isLegacy = true;
   return result;
 }
 
 /**
+ * Resolves which upstream git ref should be checked for updates.
+ * Precedence: explicit --ref arg > WIKI_UPSTREAM_REF env var > installed.updateChannel ("main").
+ * Never compares a pinned install tag against itself by default.
+ */
+export function resolveCheckRef(installed, explicitRef) {
+  if (explicitRef && String(explicitRef).trim() !== '') {
+    return String(explicitRef).trim();
+  }
+  if (process.env.WIKI_UPSTREAM_REF && process.env.WIKI_UPSTREAM_REF.trim() !== '') {
+    return process.env.WIKI_UPSTREAM_REF.trim();
+  }
+  return installed.updateChannel || 'main';
+}
+
+/**
  * Fetches remote version metadata from GitHub raw URL without external dependencies.
  * @param {string} upstream - "owner/repo" (default: "rainbowbreeze/rainbow-harness")
- * @param {string} branch - branch name (default: "main")
+ * @param {string} ref - branch/tag/SHA to check (default: "main")
  * @returns {Promise<object>}
  */
-export function fetchUpstreamVersion(upstream = 'rainbowbreeze/rainbow-harness', branch = 'main') {
+export function fetchUpstreamVersion(upstream = 'rainbowbreeze/rainbow-harness', ref = 'main') {
   return new Promise((resolve) => {
-    // Target upstream version.json for version retrieval
-    const url = `https://raw.githubusercontent.com/${upstream}/${branch}/rainbow-llm-wiki/version.json`;
+    const url = `https://raw.githubusercontent.com/${upstream}/${ref}/rainbow-llm-wiki/version.json`;
 
     const request = https.get(url, { headers: { 'User-Agent': 'Rainbow-LLM-Wiki-Agent' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -177,7 +212,6 @@ export function fetchUpstreamVersion(upstream = 'rainbowbreeze/rainbow-harness',
       });
     });
 
-    // Set 5-second timeout for the probe request
     request.setTimeout(5000, () => {
       request.destroy();
       resolve({
@@ -190,20 +224,23 @@ export function fetchUpstreamVersion(upstream = 'rainbowbreeze/rainbow-harness',
 }
 
 /**
- * Main CLI entry point.
+ * Computes version status payload consistently for both CLI text and JSON modes.
  */
-async function main() {
-  const args = process.argv.slice(2);
-  const jsonOutput = args.includes('--json');
-  const checkRemote = args.includes('--check') || args.includes('-c') || args.length === 0;
-
-  const installed = getInstalledVersion();
+export async function inspectVersion({
+  wikiDir,
+  workspaceRoot,
+  offline = false,
+  ref,
+  fetcher = fetchUpstreamVersion
+} = {}) {
+  const installed = getInstalledVersion(wikiDir, workspaceRoot);
+  const checkRef = resolveCheckRef(installed, ref);
   let upstream = null;
   let comparison = null;
   let statusMessage = 'Current installed version inspected.';
 
-  if (checkRemote) {
-    upstream = await fetchUpstreamVersion(installed.upstream, installed.ref);
+  if (!offline) {
+    upstream = await fetcher(installed.upstream, checkRef);
     if (upstream.success && upstream.version) {
       const cmp = compareSemver(upstream.version, installed.version);
       if (cmp > 0) {
@@ -221,49 +258,79 @@ async function main() {
     }
   }
 
+  return {
+    installed: {
+      version: installed.version,
+      installedAt: installed.installedAt,
+      installedRef: installed.ref,
+      updateChannel: installed.updateChannel,
+      isLegacy: installed.isLegacy,
+      source: installed.source
+    },
+    upstream: upstream
+      ? {
+          version: upstream.version,
+          ref: checkRef,
+          repo: installed.upstream,
+          success: upstream.success,
+          error: upstream.error
+        }
+      : null,
+    comparison,
+    statusMessage
+  };
+}
+
+/**
+ * Main CLI entry point.
+ * Supported flags:
+ *   --json         Output machine-readable JSON (same remote check behavior as text mode)
+ *   --offline      Skip upstream GitHub check (alias: --no-check)
+ *   --ref <ref>    Override upstream Git ref checked for updates (default: update_channel / "main")
+ *   --check / -c   Explicitly enable remote check (already enabled by default unless --offline)
+ */
+async function main() {
+  const args = process.argv.slice(2);
+  const jsonOutput = args.includes('--json');
+  const offline = args.includes('--offline') || args.includes('--no-check');
+  const refIdx = args.indexOf('--ref');
+  const explicitRef = refIdx >= 0 && refIdx + 1 < args.length ? args[refIdx + 1] : undefined;
+
+  const report = await inspectVersion({ offline, ref: explicitRef });
+
   if (jsonOutput) {
-    console.log(JSON.stringify({
-      installed: {
-        version: installed.version,
-        installedAt: installed.installedAt,
-        isLegacy: installed.isLegacy,
-        source: installed.source
-      },
-      upstream: upstream ? {
-        version: upstream.version,
-        success: upstream.success,
-        error: upstream.error
-      } : null,
-      comparison,
-      statusMessage
-    }, null, 2));
+    console.log(JSON.stringify(report, null, 2));
     return;
   }
 
-  // Human-readable formatted output
   console.log('📦 Rainbow LLM Wiki Version Inspector\n');
-  console.log(`- Installed Version : v${installed.version} (${installed.source})`);
-  if (installed.installedAt) {
-    console.log(`- Installed At      : ${installed.installedAt}`);
+  console.log(`- Installed Version : v${report.installed.version} (${report.installed.source})`);
+  if (report.installed.installedAt) {
+    console.log(`- Installed At      : ${report.installed.installedAt}`);
   }
-  if (installed.isLegacy) {
+  if (report.installed.installedRef) {
+    console.log(`- Installed Ref     : ${report.installed.installedRef}`);
+  }
+  if (report.installed.isLegacy) {
     console.log(`- Status            : Legacy / Unversioned installation`);
   }
 
-  if (upstream) {
-    if (upstream.success) {
-      console.log(`- Upstream Version  : v${upstream.version} (github.com/${installed.upstream})`);
-      console.log(`\n📋 Status: ${statusMessage}`);
+  if (report.upstream) {
+    if (report.upstream.success) {
+      console.log(
+        `- Upstream Version  : v${report.upstream.version} (github.com/${report.upstream.repo} @ ${report.upstream.ref})`
+      );
+      console.log(`\n📋 Status: ${report.statusMessage}`);
     } else {
-      console.log(`- Upstream Probe    : ⚠️ ${upstream.error}`);
+      console.log(`- Upstream Probe    : ⚠️ ${report.upstream.error}`);
+      console.log(`\n📋 Status: ${report.statusMessage}`);
     }
   }
 }
 
-// Execute CLI when called directly
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (isMainModule(import.meta)) {
   main().catch(err => {
-    console.error('Error executing version script:', err);
+    console.error('Error executing version script:', err.message || err);
     process.exit(1);
   });
 }

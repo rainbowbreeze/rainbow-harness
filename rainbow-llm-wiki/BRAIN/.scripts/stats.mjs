@@ -2,93 +2,93 @@
 
 import fs from 'fs';
 import path from 'path';
-import { getBrainDir } from './resolve-brain.mjs';
+import { getWikiDir, isMainModule } from './resolve-brain.mjs';
+import {
+  getEntityDirs,
+  getAllMarkdownFiles,
+  parseFrontmatter,
+  extractTimelineSection,
+  buildGraphModel
+} from './lib.mjs';
 
-const brainDir = getBrainDir();
+const TIMELINE_ENTRY_RE = /^-\s+\*\*\d{4}-\d{2}-\d{2}\*\*/gm;
 
-const MECE_DIRS = [
-  'people',
-  'companies',
-  'schools',
-  'projects',
-  'ideas',
-  'concepts',
-  'meetings',
-  'events',
-  'deals',
-  'writing',
-  'sources',
-  'inbox',
-  'archive'
-];
+/**
+ * Computes knowledge base metrics using the unified graph model (matching graph.mjs).
+ */
+export function runStats(wikiDir, { silent = false } = {}) {
+  const log = (...args) => {
+    if (!silent) console.log(...args);
+  };
 
-function getAllMarkdownFiles(dir) {
-  let files = [];
-  if (!fs.existsSync(dir)) return files;
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name !== '.raw' && entry.name !== 'node_modules' && entry.name !== '.git') {
-        files = files.concat(getAllMarkdownFiles(fullPath));
-      }
-    } else if (entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'README.md') {
-      files.push(fullPath);
-    }
-  }
-  return files;
-}
+  log(`📊 Computing Knowledge Base Metrics for: ${wikiDir}\n`);
 
-function runStats() {
-  console.log(`📊 Computing Knowledge Base Metrics for: ${brainDir}\n`);
-
+  const countsByDir = {};
+  const entityDirs = getEntityDirs(wikiDir);
   let totalEntities = 0;
   let totalTimelineEntries = 0;
-  let totalLinks = 0;
-  const countsByDir = {};
 
-  const allFiles = [];
-
-  for (const dir of MECE_DIRS) {
-    const dirFiles = getAllMarkdownFiles(path.join(brainDir, dir));
+  for (const { dir } of entityDirs) {
+    const dirFiles = getAllMarkdownFiles(path.join(wikiDir, dir));
     countsByDir[dir] = dirFiles.length;
     totalEntities += dirFiles.length;
-    allFiles.push(...dirFiles);
-  }
 
-  const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
-  const timelineRegex = /^-\s+\*\*\d{4}-\d{2}-\d{2}\*\*/gm;
-
-  for (const file of allFiles) {
-    const content = fs.readFileSync(file, 'utf-8');
-
-    // Count links
-    let match;
-    while ((match = linkRegex.exec(content)) !== null) {
-      if (!match[2].startsWith('http') && !match[2].startsWith('mailto:')) {
-        totalLinks++;
+    for (const file of dirFiles) {
+      const content = fs.readFileSync(file, 'utf-8');
+      const parsed = parseFrontmatter(content);
+      const body = parsed ? parsed.body : content;
+      const timelineSection = extractTimelineSection(body);
+      if (timelineSection) {
+        const matches = timelineSection.match(TIMELINE_ENTRY_RE);
+        if (matches) totalTimelineEntries += matches.length;
       }
     }
-
-    // Count timeline entries
-    const timelineMatches = content.match(timelineRegex);
-    if (timelineMatches) {
-      totalTimelineEntries += timelineMatches.length;
-    }
   }
 
-  console.log('📂 Entities by Domain:');
+  // Reuse unified graph model so active entity, edge, typed relation, and orphan counts match graph.mjs
+  const graph = buildGraphModel(wikiDir);
+  const activeEntities = graph.nodes.size;
+  const uniqueEdges = graph.edges.length;
+  const typedEdges = graph.typedEdgeCount;
+  const orphanCount = graph.orphans.length;
+  const linkDensity = activeEntities > 0 ? Number((uniqueEdges / activeEntities).toFixed(2)) : 0;
+  const inboxBacklog = countsByDir['inbox'] || 0;
+
+  const padWidth = Math.max(16, ...Object.keys(countsByDir).map(d => d.length));
+
+  log('📂 Entities by Domain:');
   for (const [dir, count] of Object.entries(countsByDir)) {
-    console.log(`   - ${dir.padEnd(12)} : ${count}`);
+    log(`   - ${dir.padEnd(padWidth)} : ${count}`);
   }
 
-  console.log('\n📈 System Totals:');
-  console.log(`   - Total Entities        : ${totalEntities}`);
-  console.log(`   - Total Timeline Events : ${totalTimelineEntries}`);
-  console.log(`   - Internal Cross-links  : ${totalLinks}`);
-  console.log(`   - Link Density          : ${totalEntities > 0 ? (totalLinks / totalEntities).toFixed(2) : 0} links/entity`);
-  console.log(`   - Inbox Backlog         : ${countsByDir['inbox']} items`);
-  console.log('\n✅ Stats computed successfully.');
+  log('\n📈 System Totals:');
+  log(`   - Total Entities        : ${totalEntities} (${activeEntities} active)`);
+  log(`   - Total Timeline Events : ${totalTimelineEntries}`);
+  log(`   - Unique Graph Edges    : ${uniqueEdges} (${typedEdges} typed via frontmatter)`);
+  log(`   - Link Density          : ${linkDensity.toFixed(2)} edges/active entity`);
+  log(`   - Orphan Entities       : ${orphanCount}`);
+  log(`   - Inbox Backlog         : ${inboxBacklog} items`);
+  log('\n✅ Stats computed successfully.');
+
+  return {
+    countsByDir,
+    totalEntities,
+    activeEntities,
+    totalTimelineEntries,
+    uniqueEdges,
+    typedEdges,
+    linkDensity,
+    orphanCount,
+    inboxBacklog
+  };
 }
 
-runStats();
+if (isMainModule(import.meta)) {
+  try {
+    const wikiDir = getWikiDir();
+    runStats(wikiDir);
+  } catch (err) {
+    console.error(`\n❌ Error: ${err.message}\n`);
+    process.exit(1);
+  }
+}

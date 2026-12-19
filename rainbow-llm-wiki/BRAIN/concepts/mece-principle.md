@@ -1,8 +1,8 @@
 ---
 type: concept
 id: mece-principle
-title: MECE Principle
-aliases: ["Mutually Exclusive Collectively Exhaustive", "MECE"]
+title: "MECE Principle (Test Example)"
+aliases: ["MECE Principle", "Mutually Exclusive Collectively Exhaustive", "MECE"]
 domain: Knowledge Architecture
 status: active
 tags: [mental-model, taxonomy, structuring]
@@ -12,7 +12,7 @@ relations:
 updated_at: "2026-08-13"
 ---
 
-# MECE Principle
+# MECE Principle (Test Example)
 
 > A structuring framework requiring categories to be mutually exclusive (no overlap) and collectively exhaustive (no gaps).
 

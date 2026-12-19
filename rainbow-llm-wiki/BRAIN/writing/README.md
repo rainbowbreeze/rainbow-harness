@@ -21,8 +21,10 @@
 type: writing
 id: essay-slug
 title: Essay Title
-status: draft # idea | outline | draft | published
+aliases: []
+status: draft # active | draft | in-progress | on-hold | closed | archived
 tags: [tag1, tag2]
+relations: []
 updated_at: "YYYY-MM-DD"
 ---
 
@@ -33,8 +35,17 @@ updated_at: "YYYY-MM-DD"
 ## Outline & Arguments
 - Key points and thesis progression.
 
----
-
 ## Draft Content
 [Full essay text here]
+
+## Open Threads
+- Sections needing citations, review, or revision.
+
+## See Also
+- [Related Concept](../concepts/concept-slug.md)
+
+---
+
+## Timeline
+- **YYYY-MM-DD** | [Drafting] — Initial outline and draft created.
 ```

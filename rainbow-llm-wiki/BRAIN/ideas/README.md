@@ -21,9 +21,11 @@
 type: idea
 id: idea-slug
 title: Idea Title
-status: raw # raw | evaluating | validated | discarded | graduated
-target_domain: Developer Tools
+aliases: []
+status: draft # active | draft | in-progress | on-hold | closed | archived
 tags: [tag1, tag2]
+relations: []
+target_domain: Developer Tools
 updated_at: "YYYY-MM-DD"
 ---
 
@@ -37,8 +39,11 @@ updated_at: "YYYY-MM-DD"
 ## Validation Signals
 - Market demand signals, competing tools, or user interest.
 
-## Open Questions
+## Open Threads
 - Key unknowns or risks to test before building.
+
+## See Also
+- [Related Concept](../concepts/concept-slug.md)
 
 ---
 

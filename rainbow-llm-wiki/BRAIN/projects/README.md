@@ -22,10 +22,11 @@ type: project
 id: project-slug
 title: Project Title
 aliases: ["short-name"]
-status: in-progress # planning | in-progress | on-hold | completed | archived
+status: in-progress # active | draft | in-progress | on-hold | closed | archived
+tags: [tag1, tag2]
+relations: [] # owner is extracted automatically from the `owner` field below
 owner: "people/owner-slug"
 repo: "https://github.com/org/repo"
-tags: [tag1, tag2]
 updated_at: "YYYY-MM-DD"
 ---
 

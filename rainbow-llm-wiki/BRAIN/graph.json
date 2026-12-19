@@ -1,0 +1,162 @@
+{
+  "generated_at": "2026-12-19T12:07:00.030Z",
+  "stats": {
+    "nodes": 5,
+    "edges": 7,
+    "typedEdges": 7,
+    "orphans": 0
+  },
+  "nodes": {
+    "companies/analytical-engine-corp.md": {
+      "id": "analytical-engine-corp",
+      "type": "company",
+      "title": "Analytical Engine Corp (Test Example)",
+      "status": "active",
+      "tags": [
+        "hardware",
+        "computing",
+        "pioneer"
+      ],
+      "summary": "Pioneer organization developing mechanical general-purpose computing architectures.",
+      "inDegree": 3,
+      "outDegree": 1
+    },
+    "concepts/mece-principle.md": {
+      "id": "mece-principle",
+      "type": "concept",
+      "title": "MECE Principle (Test Example)",
+      "status": "active",
+      "tags": [
+        "mental-model",
+        "taxonomy",
+        "structuring"
+      ],
+      "summary": "A structuring framework requiring categories to be mutually exclusive (no overlap) and collectively exhaustive (no gaps).",
+      "inDegree": 0,
+      "outDegree": 1
+    },
+    "events/2026/2026-10-12-ai-developer-summit.md": {
+      "id": "2026-10-12-ai-developer-summit",
+      "type": "event",
+      "title": "AI Developer Summit 2026 (Test Example)",
+      "status": "active",
+      "tags": [
+        "conference",
+        "ai",
+        "devtools"
+      ],
+      "summary": "Premier annual gathering for AI infrastructure architects, developer tooling builders, and autonomous agent researchers.",
+      "inDegree": 0,
+      "outDegree": 2
+    },
+    "people/ada-lovelace.md": {
+      "id": "ada-lovelace",
+      "type": "person",
+      "title": "Ada Lovelace (Test Example)",
+      "status": "active",
+      "tags": [
+        "computing",
+        "algorithms",
+        "pioneer"
+      ],
+      "summary": "Computing visionary who wrote the first computer algorithm and envisioned general-purpose computing beyond pure arithmetic.",
+      "inDegree": 4,
+      "outDegree": 1
+    },
+    "projects/open-brain.md": {
+      "id": "open-brain",
+      "type": "project",
+      "title": "Open Brain (Test Example)",
+      "status": "in-progress",
+      "tags": [
+        "knowledge-base",
+        "markdown",
+        "ai",
+        "memory"
+      ],
+      "summary": "A zero-database, pure Markdown personal intelligence system maintained by AI agents.",
+      "inDegree": 0,
+      "outDegree": 2
+    }
+  },
+  "edges": [
+    {
+      "source": "companies/analytical-engine-corp.md",
+      "target": "people/ada-lovelace.md",
+      "relTypes": [
+        "architect"
+      ],
+      "sources": [
+        "relations"
+      ]
+    },
+    {
+      "source": "concepts/mece-principle.md",
+      "target": "people/ada-lovelace.md",
+      "relTypes": [
+        "exemplar"
+      ],
+      "sources": [
+        "relations"
+      ]
+    },
+    {
+      "source": "events/2026/2026-10-12-ai-developer-summit.md",
+      "target": "companies/analytical-engine-corp.md",
+      "relTypes": [
+        "sponsor"
+      ],
+      "sources": [
+        "relations"
+      ]
+    },
+    {
+      "source": "events/2026/2026-10-12-ai-developer-summit.md",
+      "target": "people/ada-lovelace.md",
+      "relTypes": [
+        "keynote-speaker"
+      ],
+      "sources": [
+        "relations"
+      ]
+    },
+    {
+      "source": "people/ada-lovelace.md",
+      "target": "companies/analytical-engine-corp.md",
+      "relTypes": [
+        "founder"
+      ],
+      "sources": [
+        "relations"
+      ]
+    },
+    {
+      "source": "projects/open-brain.md",
+      "target": "companies/analytical-engine-corp.md",
+      "relTypes": [
+        "sponsor"
+      ],
+      "sources": [
+        "relations"
+      ]
+    },
+    {
+      "source": "projects/open-brain.md",
+      "target": "people/ada-lovelace.md",
+      "relTypes": [
+        "owner"
+      ],
+      "sources": [
+        "field:owner"
+      ]
+    }
+  ],
+  "orphans": [],
+  "fileMtimes": {
+    "companies/analytical-engine-corp.md": 1797679359358,
+    "concepts/mece-principle.md": 1797679359439,
+    "events/2026/2026-10-12-ai-developer-summit.md": 1797679764911,
+    "people/ada-lovelace.md": 1797679359317,
+    "projects/open-brain.md": 1797679764947
+  }
+}

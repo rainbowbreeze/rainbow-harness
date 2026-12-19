@@ -11,7 +11,7 @@
 
 ## 2. What Does NOT Go Here
 - Organizations or companies [`companies/`](../companies/README.md)
-- Collections of people or teams link individual people to a company or project.
+- Collections of people or teams — link individual people to a company or project.
 
 ---
 
@@ -22,18 +22,18 @@
 type: person
 id: first-last
 title: First Last
-aliases: ["Nickname", "first@example.com", "first.last@personal.com", "+1-555-0199", "+1-555-0100", "@handle"]
+aliases: ["Nickname", "@handle"]
+status: active # active | draft | in-progress | on-hold | closed | archived
+tags: [tag1, tag2]
+relations:
+  - target: "companies/company-slug"
+    type: "founder"
 role: Current Role
 company: Current Company
 emails: ["first@example.com", "first.last@personal.com"]
 phones: ["+1 555-0199", "+1 555-0100"]
 location: "City, Country"
 website: "https://example.com"
-status: active
-tags: [tag1, tag2]
-relations:
-  - target: "companies/company-slug"
-    type: "founder"
 updated_at: "YYYY-MM-DD"
 ---
 
@@ -74,6 +74,9 @@ updated_at: "YYYY-MM-DD"
 
 ## Open Threads
 - Active follow-ups or pending questions
+
+## See Also
+- [Company Name](../companies/company-slug.md)
 
 ---
 

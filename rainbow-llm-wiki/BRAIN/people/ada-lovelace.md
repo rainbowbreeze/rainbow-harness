@@ -1,8 +1,8 @@
 ---
 type: person
 id: ada-lovelace
-title: Ada Lovelace
-aliases: ["Augusta Ada King", "Countess of Lovelace", "ada@example.com", "ada.lovelace@analytical.org", "+44 20 7946 0991", "@adalovelace"]
+title: "Ada Lovelace (Test Example)"
+aliases: ["Ada Lovelace", "Augusta Ada King", "Countess of Lovelace", "@adalovelace"]
 role: Computing Pioneer & Chief Architect
 company: Analytical Engine Corp
 emails: ["ada@example.com", "ada.lovelace@analytical.org"]
@@ -17,7 +17,7 @@ relations:
 updated_at: "2026-08-15"
 ---
 
-# Ada Lovelace
+# Ada Lovelace (Test Example)
 
 > Computing visionary who wrote the first computer algorithm and envisioned general-purpose computing beyond pure arithmetic.
 

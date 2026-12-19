@@ -24,7 +24,7 @@ type: school
 id: school-name-city
 title: School Name
 aliases: ["Alternate Name", "Official Code"]
-status: active # active | inactive | evaluating | historical
+status: active # active | draft | in-progress | on-hold | closed | archived
 tags: [school, city-name, elementary, middle-school]
 city: "City Name"
 addresses:
@@ -41,13 +41,7 @@ contacts:
   - "people/contact-slug"
 patti_digitali_pavesi: true
 patti_digitali_subscribed_at: "YYYY-MM-DD"
-relations:
-  - target: "people/principal-slug"
-    type: "principal"
-  - target: "people/animator-slug"
-    type: "digital-animator"
-  - target: "people/contact-slug"
-    type: "contact"
+relations: # principal, digital_animator, and contacts are extracted automatically
   - target: "projects/project-slug"
     type: "organized-project"
   - target: "concepts/patti-digitali-pavesi"

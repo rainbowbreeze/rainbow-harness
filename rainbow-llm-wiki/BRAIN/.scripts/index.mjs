@@ -2,127 +2,167 @@
 
 import fs from 'fs';
 import path from 'path';
-import { getBrainDir } from './resolve-brain.mjs';
+import { getWikiDir, isMainModule } from './resolve-brain.mjs';
+import {
+  getEntityDirs,
+  getAllMarkdownFiles,
+  parseFrontmatter,
+  collectEntityLookupKeys
+} from './lib.mjs';
 
-const brainDir = getBrainDir();
-
-const MECE_DIRS = [
-  { dir: 'people', title: 'People (`people/`)' },
-  { dir: 'companies', title: 'Companies (`companies/`)' },
-  { dir: 'schools', title: 'Schools (`schools/`)' },
-  { dir: 'projects', title: 'Projects (`projects/`)' },
-  { dir: 'concepts', title: 'Concepts (`concepts/`)' },
-  { dir: 'ideas', title: 'Ideas (`ideas/`)' },
-  { dir: 'meetings', title: 'Meetings (`meetings/`)' },
-  { dir: 'events', title: 'Events (`events/`)' },
-  { dir: 'deals', title: 'Deals (`deals/`)' },
-  { dir: 'writing', title: 'Writing (`writing/`)' },
-  { dir: 'sources', title: 'Sources (`sources/`)' },
-  { dir: 'inbox', title: 'Inbox (`inbox/`)' },
-  { dir: 'archive', title: 'Archive (`archive/`)' }
-];
-
-function parseFrontmatter(content) {
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!match) return null;
-  const yamlBlock = match[1];
-  const data = {};
-  
-  for (const line of yamlBlock.split('\n')) {
-    const colonIdx = line.indexOf(':');
-    if (colonIdx > 0 && !line.startsWith(' ') && !line.startsWith('-')) {
-      const key = line.slice(0, colonIdx).trim();
-      let value = line.slice(colonIdx + 1).trim();
-      
-      if (value.startsWith('[') && value.endsWith(']')) {
-        try {
-          value = JSON.parse(value.replace(/'/g, '"'));
-        } catch {
-          value = value.slice(1, -1).split(',').map(s => s.trim().replace(/^["']|["']$/g, ''));
-        }
-      } else {
-        value = value.replace(/^["']|["']$/g, '');
-      }
-      data[key] = value;
-    }
-  }
-  
-  const body = content.slice(match[0].length);
-  const summaryMatch = body.match(/^>\s*(.*?)(?:\r?\n|$)/m);
-  const summary = summaryMatch ? summaryMatch[1].trim() : '';
-
-  return { frontmatter: data, summary, body };
+function escapeMarkdownLinkText(text) {
+  return String(text).replace(/[\r\n]+/g, ' ').replace(/([\[\]])/g, '\\$1').trim();
 }
 
-function getAllMarkdownFiles(dir) {
-  let files = [];
-  if (!fs.existsSync(dir)) return files;
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name !== '.raw' && entry.name !== 'node_modules' && entry.name !== '.git') {
-        files = files.concat(getAllMarkdownFiles(fullPath));
-      }
-    } else if (entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'README.md') {
-      files.push(fullPath);
-    }
-  }
-  return files;
+function sanitizeInlineSummary(text) {
+  return String(text).replace(/[\r\n]+/g, ' ').trim();
 }
 
-function buildIndex() {
-  console.log(`📚 Rebuilding Knowledge Base Index & Alias Map in: ${brainDir}\n`);
+/**
+ * Generates a domain-aware fallback summary when an entity has no executive summary blockquote.
+ */
+export function deriveFallbackSummary(fm = {}) {
+  const type = String(fm.type || '').toLowerCase();
+  if (type === 'person' || fm.role) {
+    if (fm.role) return `${fm.role}${fm.company ? ` at ${fm.company}` : ''}`;
+    if (fm.company) return `Affiliated with ${fm.company}`;
+  }
+  if (type === 'company') {
+    const parts = [fm.stage, fm.industry].filter(Boolean);
+    if (parts.length > 0) return parts.join(' — ');
+  }
+  if (type === 'school') {
+    const levels = Array.isArray(fm.class_levels) && fm.class_levels.length > 0
+      ? ` (${fm.class_levels.join(', ')})`
+      : '';
+    if (fm.city) return `School in ${fm.city}${levels}`;
+  }
+  if (type === 'project') {
+    const parts = [fm.status ? `Status: ${fm.status}` : null, fm.owner ? `Owner: ${fm.owner}` : null].filter(Boolean);
+    if (parts.length > 0) return parts.join(' | ');
+  }
+  if (type === 'event') {
+    const parts = [fm.start_date, fm.location].filter(Boolean);
+    if (parts.length > 0) return parts.join(' — ');
+  }
+  if (type === 'meeting' && fm.date) {
+    return `Meeting on ${fm.date}`;
+  }
+  if (type === 'deal') {
+    const parts = [fm.stage, fm.amount, fm.company].filter(Boolean);
+    if (parts.length > 0) return parts.join(' — ');
+  }
+  if (type === 'concept' && fm.domain) {
+    return `Concept in ${fm.domain}`;
+  }
+  if (type === 'idea' && fm.target_domain) {
+    return `Idea for ${fm.target_domain}`;
+  }
+  return 'No summary provided';
+}
 
-  const aliasesMap = {};
-  let indexContent = `# Knowledge Base Index\n\n> Automatically generated via \`bun run index\` / \`node scripts/index.js\`.\n> Last updated: ${new Date().toISOString().split('T')[0]}\n\n---\n\n`;
+/**
+ * Rebuilds index.md and aliases.json inside wikiDir.
+ */
+export function buildIndex(wikiDir, { silent = false } = {}) {
+  const log = (...args) => {
+    if (!silent) console.log(...args);
+  };
+
+  log(`📚 Rebuilding Knowledge Base Index & Alias Map in: ${wikiDir}\n`);
+
+  const aliasesMap = Object.create(null);
+  const aliasCollisions = [];
+  const entityDirs = getEntityDirs(wikiDir);
+
+  const registerAlias = (key, relPath) => {
+    if (!key) return;
+    if (Object.prototype.hasOwnProperty.call(aliasesMap, key)) {
+      if (aliasesMap[key] !== relPath) {
+        aliasCollisions.push(
+          `Alias collision "${key}" kept for [${aliasesMap[key]}], skipped for [${relPath}]`
+        );
+      }
+      return;
+    }
+    aliasesMap[key] = relPath;
+  };
+
+  let indexContent = `# Knowledge Base Index\n\n> Automatically generated via \`bun \${RAINBOW_WIKI_PATH}/.scripts/index.mjs\`.\n> Last updated: ${new Date().toISOString().split('T')[0]}\n\n---\n\n`;
 
   let totalCount = 0;
 
-  for (const section of MECE_DIRS) {
-    const dirPath = path.join(brainDir, section.dir);
+  for (const section of entityDirs) {
+    const dirPath = path.join(wikiDir, section.dir);
     const files = getAllMarkdownFiles(dirPath);
+    const isArchived = section.dir === 'archive';
     indexContent += `## ${section.title}\n`;
 
     if (files.length === 0) {
-      indexContent += `*No active entries.*\n\n`;
+      indexContent += isArchived ? `*No archived entries.*\n\n` : `*No active entries.*\n\n`;
       continue;
     }
 
-    files.sort((a, b) => path.basename(a).localeCompare(path.basename(b)));
+    files.sort((a, b) => path.relative(wikiDir, a).localeCompare(path.relative(wikiDir, b)));
 
     for (const file of files) {
       totalCount++;
-      const relPath = path.relative(brainDir, file);
+      const relPath = path.relative(wikiDir, file);
       const content = fs.readFileSync(file, 'utf-8');
       const parsed = parseFrontmatter(content);
+      const fm = parsed?.frontmatter || {};
 
-      const title = parsed?.frontmatter?.title || path.basename(file, '.md');
-      const summary = parsed?.summary || (parsed?.frontmatter?.role ? `${parsed.frontmatter.role}${parsed.frontmatter.company ? ' at ' + parsed.frontmatter.company : ''}` : 'No summary provided');
+      const rawTitle = fm.title || path.basename(file, '.md');
+      const title = escapeMarkdownLinkText(rawTitle);
+      const summary = sanitizeInlineSummary(parsed?.summary || deriveFallbackSummary(fm));
 
       indexContent += `- [${title}](${relPath}) — ${summary}\n`;
 
-      // Register aliases
-      aliasesMap[title.toLowerCase()] = relPath;
-      if (parsed?.frontmatter?.id) {
-        aliasesMap[parsed.frontmatter.id.toLowerCase()] = relPath;
-      }
-      if (parsed?.frontmatter?.aliases && Array.isArray(parsed.frontmatter.aliases)) {
-        for (const alias of parsed.frontmatter.aliases) {
-          aliasesMap[alias.toLowerCase().trim()] = relPath;
+      // Register normalized lookup keys only for active (non-archived) entities
+      if (!isArchived) {
+        const lookupKeys = collectEntityLookupKeys(fm, rawTitle);
+        for (const { key } of lookupKeys) {
+          registerAlias(key, relPath);
         }
       }
     }
     indexContent += `\n`;
   }
 
+  if (aliasCollisions.length > 0) {
+    log(`⚠️  Alias Collisions (${aliasCollisions.length}):`);
+    aliasCollisions.forEach(c => log(`   - ${c}`));
+    log('');
+  }
+
+  // Sort keys deterministically for clean diffs
+  const sortedAliases = Object.create(null);
+  for (const key of Object.keys(aliasesMap).sort((a, b) => a.localeCompare(b))) {
+    sortedAliases[key] = aliasesMap[key];
+  }
+
   // Write index.md
-  fs.writeFileSync(path.join(brainDir, 'index.md'), indexContent, 'utf-8');
-  console.log(`✅ Generated index.md with ${totalCount} indexed entities.`);
+  fs.writeFileSync(path.join(wikiDir, 'index.md'), indexContent, 'utf-8');
+  log(`✅ Generated index.md with ${totalCount} indexed entities.`);
 
   // Write aliases.json
-  fs.writeFileSync(path.join(brainDir, 'aliases.json'), JSON.stringify(aliasesMap, null, 2), 'utf-8');
-  console.log(`✅ Generated aliases.json with ${Object.keys(aliasesMap).length} alias entries.`);
+  const aliasCount = Object.keys(sortedAliases).length;
+  fs.writeFileSync(
+    path.join(wikiDir, 'aliases.json'),
+    JSON.stringify(sortedAliases, null, 2) + '\n',
+    'utf-8'
+  );
+  log(`✅ Generated aliases.json with ${aliasCount} alias entries.`);
+
+  return { totalCount, aliasCount, aliasCollisions, aliasesMap: sortedAliases };
 }
 
-buildIndex();
+if (isMainModule(import.meta)) {
+  try {
+    const wikiDir = getWikiDir();
+    buildIndex(wikiDir);
+  } catch (err) {
+    console.error(`\n❌ Error: ${err.message}\n`);
+    process.exit(1);
+  }
+}
