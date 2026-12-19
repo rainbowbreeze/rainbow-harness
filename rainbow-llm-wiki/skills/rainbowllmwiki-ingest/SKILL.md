@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-ingest
-version: 2.0.0
+version: 3.0.0
 description: Ingestion protocol for capturing notes, meetings, articles, events, deals, schools, projects, writing, and raw data into the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:
@@ -61,16 +61,16 @@ Always consult `${RAINBOW_WIKI_PATH}/RESOLVER.md` before creating a file. Route 
 ## 2. Ingest Checklist
 
 - [ ] Check `${RAINBOW_WIKI_PATH}/RESOLVER.md` for the single canonical target directory (using `meetings/YYYY/` and `events/YYYY/` for chronological domains).
-- [ ] Run `bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --lookup "<name-or-contact>"` before creating a new entity to prevent duplicates.
+- [ ] Run `python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --lookup "<name-or-contact>"` before creating a new entity to prevent duplicates.
 - [ ] Include all 8 mandatory YAML frontmatter fields (`type`, `id`, `title`, `aliases`, `status` from the binding 6-value enum, `tags`, `relations`, `updated_at`).
 - [ ] Do NOT duplicate `emails`/`phones` inside `aliases`, and do NOT duplicate domain relation fields (`owner`, `principal`, `digital_animator`, `contacts`, `participants`, `company` slug, `lead_investor`) inside `relations:` — they are extracted automatically into the graph.
 - [ ] Follow Two-Layer structure: Compiled Truth above `---`, and `## Timeline` (newest entry prepended at top) below `---`.
 - [ ] Trigger reciprocal cross-links on referenced entities when appropriate.
 - [ ] Rebuild indexes, graph, and validate:
   ```bash
-  bun ${RAINBOW_WIKI_PATH}/.scripts/index.mjs
-  bun ${RAINBOW_WIKI_PATH}/.scripts/graph.mjs
-  bun ${RAINBOW_WIKI_PATH}/.scripts/lint.mjs
+  python3 ${RAINBOW_WIKI_PATH}/.scripts/index.py
+  python3 ${RAINBOW_WIKI_PATH}/.scripts/graph.py
+  python3 ${RAINBOW_WIKI_PATH}/.scripts/lint.py
   ```
 - [ ] Append an `INGEST` entry to `${RAINBOW_WIKI_PATH}/log.md`:
   `- **YYYY-MM-DD** | \`INGEST\` | \`<dir>/<slug>.md\` — Concise summary of ingested source.`

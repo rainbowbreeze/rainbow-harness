@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-enrich
-version: 2.0.0
+version: 3.0.0
 description: Tiered intelligence enrichment protocol for people, companies, schools, projects, deals, and events in the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:
@@ -46,7 +46,7 @@ Calibrate research depth to the entity's importance:
 ### Step 2: Check Wiki State & Deduplicate (Fuzzy & Normalized)
 - Before creating any page, run the query CLI across name, alternate spellings/accents, every email address, and every phone number:
   ```bash
-  bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --lookup "<name-or-email-or-phone>" --json
+  python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --lookup "<name-or-email-or-phone>" --json
   ```
 - Phone numbers are automatically normalized (stripping spaces, dashes, and parentheses), so `+1-555-0199` and `+1 (555) 0199` match the same entity. Also check normalized/unaccented name variants and email username variants.
 - If a match exists, **UPDATE the existing file** (merging newly discovered emails, phone numbers, aliases, and relations).
@@ -66,7 +66,7 @@ Calibrate research depth to the entity's importance:
   - Merge all known email addresses into `emails: ["..."]`.
   - Merge all phone numbers into `phones: ["..."]`.
   - Put alternate names, nicknames, official codes, and `@handles` in `aliases: ["..."]`.
-  - **Do NOT duplicate `emails` or `phones` into `aliases`** — `index.mjs`, `lint.mjs`, and `query.mjs` automatically index and validate `emails` and `phones`.
+  - **Do NOT duplicate `emails` or `phones` into `aliases`** — `index.py`, `lint.py`, and `query.py` automatically index and validate `emails` and `phones`.
   - **Single Source of Truth for Relations**: Do NOT duplicate targets already declared in domain relation fields (`owner`, `principal`, `digital_animator`, `contacts`, `participants`, `company` slug, `lead_investor`) inside `relations:`; use `relations:` only for additional typed relationships. Markdown body links remain for human reading.
 - Update `## State` and domain-specific sections (e.g., `## Contact & Personal Info`, `## What They Believe`, `## What They're Building`, `## Open Threads`, `## See Also`).
 
@@ -79,9 +79,9 @@ Calibrate research depth to the entity's importance:
 
 ### Step 7: Rebuild Index, Graph, Validate & Log
 ```bash
-bun ${RAINBOW_WIKI_PATH}/.scripts/index.mjs
-bun ${RAINBOW_WIKI_PATH}/.scripts/graph.mjs
-bun ${RAINBOW_WIKI_PATH}/.scripts/lint.mjs
+python3 ${RAINBOW_WIKI_PATH}/.scripts/index.py
+python3 ${RAINBOW_WIKI_PATH}/.scripts/graph.py
+python3 ${RAINBOW_WIKI_PATH}/.scripts/lint.py
 ```
 - Append a 1-line `ENRICH` record to `${RAINBOW_WIKI_PATH}/log.md`:
   `- **YYYY-MM-DD** | \`ENRICH\` | \`<dir>/<slug>.md\` — Concise summary of enrichment.`

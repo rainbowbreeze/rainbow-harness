@@ -44,7 +44,7 @@ graph TD
 
 1. **Is it an individual human being?**
    --> `people/` (Slug: `first-last.md`)
-   *Check `aliases.json` or run `bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --lookup "<name>"` before creating.*
+   *Check `aliases.json` or run `python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --lookup "<name>"` before creating.*
 
 2. **Is it an educational institution, university, or school complex?**
    --> `schools/` (Slug: `school-name-city.md`)
@@ -105,7 +105,7 @@ When an entity or idea sits on the boundary between two directories:
 - **Idea vs. Project:**
   - Is anyone actively writing code, assigning tasks, or executing? --> `projects/`
   - Is it purely hypothetical or awaiting prioritization? --> `ideas/`
-  - *Graduation moment:* When work starts on an idea, move the file from `ideas/` to `projects/`, update `type: project` and `status: in-progress`, rewrite inbound frontmatter references (`relations[].target` and domain relation fields via `bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --backlinks`) and Markdown body links (via grep, including `../../` inside `meetings/YYYY/` and `events/YYYY/`), rebuild indexes/graph, and log a `GRADUATE` entry in `log.md`. Entities are never deleted.
+  - *Graduation moment:* When work starts on an idea, move the file from `ideas/` to `projects/`, update `type: project` and `status: in-progress`, rewrite inbound frontmatter references (`relations[].target` and domain relation fields via `python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --backlinks`) and Markdown body links (via grep, including `../../` inside `meetings/YYYY/` and `events/YYYY/`), rebuild indexes/graph, and log a `GRADUATE` entry in `log.md`. Entities are never deleted.
 - **Concept vs. Writing:**
   - A concept page is concise, structured compiled truth ($\sim$200–500 words). --> `concepts/`
   - A writing page is long-form prose, narrative, or developed argumentation. --> `writing/`

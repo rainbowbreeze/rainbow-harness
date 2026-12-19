@@ -23,6 +23,6 @@
 
 Skills are designed to chain cleanly:
 - **Ingestion $\to$ Enrichment**: When ingesting a meeting transcript, email, or event with `${WORKSPACE_ROOT}/skills/rainbowllmwiki-ingest/SKILL.md`, extract mentioned entities and trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` for any new or thin profiles.
-- **User Correction $\to$ Propagation**: When a user corrects any fact, execute `${WORKSPACE_ROOT}/skills/rainbowllmwiki-correct/SKILL.md` to update Compiled Truth, propagate across neighbors, and verify with `lint.mjs`.
+- **User Correction $\to$ Propagation**: When a user corrects any fact, execute `${WORKSPACE_ROOT}/skills/rainbowllmwiki-correct/SKILL.md` to update Compiled Truth, propagate across neighbors, and verify with `lint.py`.
 - **Deduplication $\to$ Maintenance**: After merging duplicate pages with `${WORKSPACE_ROOT}/skills/rainbowllmwiki-dedup-merge/SKILL.md`, run `${WORKSPACE_ROOT}/skills/rainbowllmwiki-maintain/SKILL.md` to verify all backlinks, relations, and indexes are clean.
 - **Post-Upgrade Audit**: After upgrading via `${WORKSPACE_ROOT}/skills/rainbowllmwiki-update/SKILL.md`, run `${WORKSPACE_ROOT}/skills/rainbowllmwiki-maintain/SKILL.md` to verify schema compliance and rebuild indexes.

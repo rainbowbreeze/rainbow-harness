@@ -52,7 +52,7 @@ Every entity page in this knowledge base is split into two distinct structural l
 
 ## 2. Universal Base Frontmatter Schema (MANDATORY)
 
-Every entity file in this knowledge base—whether a built-in standard domain or a newly created custom domain—**MUST** include **all 8 core fields** below. All 8 fields are strictly enforced as errors by `lint.mjs`:
+Every entity file in this knowledge base—whether a built-in standard domain or a newly created custom domain—**MUST** include **all 8 core fields** below. All 8 fields are strictly enforced as errors by `lint.py`:
 
 ```yaml
 ---
@@ -72,13 +72,13 @@ updated_at: "YYYY-MM-DD"    # valid ISO calendar date of last modification
 > [!IMPORTANT]
 > **Binding `status` Enum:** The `status` field is strictly restricted to the 6 values:
 > `active` | `draft` | `in-progress` | `on-hold` | `closed` | `archived`.
-> No other status values are permitted in any domain; `lint.mjs` fails on any out-of-enum value.
+> No other status values are permitted in any domain; `lint.py` fails on any out-of-enum value.
 
 ### Domain-Specific Fields & Single Source of Truth for Relations
-The knowledge graph (`graph.mjs`, `stats.mjs`, `query.mjs`) uses **frontmatter as the Single Source of Truth**:
-- **Auto-extracted Domain Relation Fields**: `owner`, `principal`, `digital_animator`, `contacts`, `participants`, `company` (when formatted as a `<dir>/<slug>` path), and `lead_investor` are automatically extracted as typed edges and validated by `lint.mjs`. **Do NOT duplicate these targets inside `relations:`**.
+The knowledge graph (`graph.py`, `stats.py`, `query.py`) uses **frontmatter as the Single Source of Truth**:
+- **Auto-extracted Domain Relation Fields**: `owner`, `principal`, `digital_animator`, `contacts`, `participants`, `company` (when formatted as a `<dir>/<slug>` path), and `lead_investor` are automatically extracted as typed edges and validated by `lint.py`. **Do NOT duplicate these targets inside `relations:`**.
 - **`relations:` Array**: Use `relations:` strictly for additional typed relationships not covered by a dedicated domain field (e.g., `founder`, `sponsor`, `keynote-speaker`, `manifesto-subscriber`, `review-target`).
-- **Markdown Body Links**: Links inside the Markdown body (e.g., `[Ada Lovelace](../people/ada-lovelace.md)`) are for human readability and navigation only (validated against broken paths by `lint.mjs`, not double-counted as graph edges).
+- **Markdown Body Links**: Links inside the Markdown body (e.g., `[Ada Lovelace](../people/ada-lovelace.md)`) are for human readability and navigation only (validated against broken paths by `lint.py`, not double-counted as graph edges).
 
 Domain-specific fields are additive extensions on top of the Universal Base Schema:
 - **Person**: `role`, `company`, `emails`, `phones`, `location`, `website`
@@ -129,9 +129,9 @@ Example format:
    - Collision resolution: If two entities share a name, disambiguate with domain or company: `john-smith-acme.md`, `john-smith-venture.md`.
 2. **Aliases vs. Contact Fields (Single Source of Truth)**:
    - List alternate names, nicknames, abbreviations, official codes, and social handles (`@handle`) in `aliases`.
-   - **Do NOT duplicate `emails` or `phones` into `aliases`.** Both `index.mjs` and `lint.mjs` automatically index and validate uniqueness across `id`, `title`, `aliases`, `emails`, and normalized `phones`.
-   - Every lookup identifier (`id`, `title`, `aliases`, `emails`, normalized `phones`) MUST be globally unique across all active entities; collisions fail `lint.mjs`.
-   - Before creating any new entity, run `bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --lookup "<name-or-contact>"` to prevent duplicates.
+   - **Do NOT duplicate `emails` or `phones` into `aliases`.** Both `index.py` and `lint.py` automatically index and validate uniqueness across `id`, `title`, `aliases`, `emails`, and normalized `phones`.
+   - Every lookup identifier (`id`, `title`, `aliases`, `emails`, normalized `phones`) MUST be globally unique across all active entities; collisions fail `lint.py`.
+   - Before creating any new entity, run `python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --lookup "<name-or-contact>"` to prevent duplicates.
 
 ---
 
@@ -383,7 +383,7 @@ When creating a new custom entity directory (e.g., `${RAINBOW_WIKI_PATH}/hiring/
    - Section 1: **What Goes Here**
    - Section 2: **What Does NOT Go Here**
    - Section 3: **Page Template** using all 8 mandatory Universal Base Frontmatter fields, the binding `status` enum, and `---` + `## Timeline`.
-3. All scripts in `${RAINBOW_WIKI_PATH}/.scripts/` automatically discover non-hidden custom domain directories via `lib.mjs`. To customize their display titles or ordering without losing changes on upgrade, create `${RAINBOW_WIKI_PATH}/.custom/domains.json`:
+3. All scripts in `${RAINBOW_WIKI_PATH}/.scripts/` automatically discover non-hidden custom domain directories via `lib.py`. To customize their display titles or ordering without losing changes on upgrade, create `${RAINBOW_WIKI_PATH}/.custom/domains.json`:
    ```json
    {
      "domains": [

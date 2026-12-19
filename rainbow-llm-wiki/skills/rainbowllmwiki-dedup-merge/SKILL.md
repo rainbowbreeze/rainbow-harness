@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-dedup-merge
-version: 2.0.0
+version: 3.0.0
 description: Protocol for resolving split-brain duplicate entities, repairing all inbound references, and preserving absorbed duplicates in archive
 author: Rainbowbreeze
 metadata:
@@ -38,9 +38,9 @@ When two separate files exist for the same entity in `${RAINBOW_WIKI_PATH}/` (e.
 5. **Merge `.raw/` Sidecars (If Any)**:
    - Check `${RAINBOW_WIKI_PATH}/<dir>/.raw/` for files prefixed with `<dup-slug>-` or `<dup-slug>.` and rename them to use `<survivor-slug>-` so no orphaned sidecars remain.
 6. **Rewrite ALL Inbound References**:
-   - Locate all frontmatter references via `query.mjs --backlinks` AND grep across `${RAINBOW_WIKI_PATH}/` for human-readable Markdown body links (since the graph indexes frontmatter only):
+   - Locate all frontmatter references via `query.py --backlinks` AND grep across `${RAINBOW_WIKI_PATH}/` for human-readable Markdown body links (since the graph indexes frontmatter only):
      ```bash
-     bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --backlinks "<dir>/<dup-slug>" --json
+     python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --backlinks "<dir>/<dup-slug>" --json
      ```
    - Rewrite **every** reference across `${RAINBOW_WIKI_PATH}/` to point to the survivor:
      - Relative Markdown links (`../<dir>/<dup-slug>.md` and `../../<dir>/<dup-slug>.md` inside `meetings/YYYY/` and `events/YYYY/`)
@@ -52,9 +52,9 @@ When two separate files exist for the same entity in `${RAINBOW_WIKI_PATH}/` (e.
    - Set `status: archived` and `updated_at: "YYYY-MM-DD"` on the archived file, and prepend an archive note to its `## Timeline` referencing the survivor.
 8. **Rebuild Index, Graph, Validate & Log**:
    ```bash
-   bun ${RAINBOW_WIKI_PATH}/.scripts/index.mjs
-   bun ${RAINBOW_WIKI_PATH}/.scripts/graph.mjs
-   bun ${RAINBOW_WIKI_PATH}/.scripts/lint.mjs
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/index.py
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/graph.py
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/lint.py
    ```
    - Append a `MERGE` record to `${RAINBOW_WIKI_PATH}/log.md`:
      `- **YYYY-MM-DD** | \`MERGE\` | \`<dir>/<survivor-slug>.md\` — Merged duplicate \`<dir>/<dup-slug>.md\` into \`<dir>/<survivor-slug>.md\` (archived duplicate).`

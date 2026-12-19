@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-maintain
-version: 2.0.0
+version: 3.0.0
 description: Knowledge base health, linting, dead link detection, version inspection, and audit protocol for the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:
@@ -26,11 +26,11 @@ Regular maintenance procedures to ensure the `${RAINBOW_WIKI_PATH}/` knowledge b
 
 Run the full validation, indexing, and inspection suite:
 ```bash
-bun ${RAINBOW_WIKI_PATH}/.scripts/version.mjs
-bun ${RAINBOW_WIKI_PATH}/.scripts/lint.mjs
-bun ${RAINBOW_WIKI_PATH}/.scripts/index.mjs
-bun ${RAINBOW_WIKI_PATH}/.scripts/graph.mjs
-bun ${RAINBOW_WIKI_PATH}/.scripts/stats.mjs
+python3 ${RAINBOW_WIKI_PATH}/.scripts/version.py
+python3 ${RAINBOW_WIKI_PATH}/.scripts/lint.py
+python3 ${RAINBOW_WIKI_PATH}/.scripts/index.py
+python3 ${RAINBOW_WIKI_PATH}/.scripts/graph.py
+python3 ${RAINBOW_WIKI_PATH}/.scripts/stats.py
 ```
 
 The automated suite verifies:
@@ -48,12 +48,12 @@ The automated suite verifies:
 - **Empty Inbox**: Review `${RAINBOW_WIKI_PATH}/inbox/` files, walk `${RAINBOW_WIKI_PATH}/RESOLVER.md`, refile them into permanent directories, and confirm `${RAINBOW_WIKI_PATH}/log.md` exists and follows the canonical log format.
 - **Prune Open Threads**: List all active threads via CLI:
   ```bash
-  bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --open-threads
+  python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --open-threads
   ```
   Remove resolved items from `## Open Threads` and prepend resolution entries to `## Timeline`.
 - **Orphan Page Linking**: Identify completely isolated active pages (zero incoming **and** zero outgoing links):
   ```bash
-  bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --orphans
+  python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --orphans
   ```
   Link isolated pages to their relevant projects, companies, schools, people, or concepts. *(Note: newly logged pages with outgoing links and zero incoming backlinks are normal and are not considered orphans.)*
 - **Log Maintenance Run**: Append a `MAINTAIN` entry to `${RAINBOW_WIKI_PATH}/log.md`:

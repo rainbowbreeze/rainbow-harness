@@ -10,7 +10,7 @@
 
 ## 2. Invariant Rule
 - The inbox is **temporary**.
-- During routine maintenance (`bun ${RAINBOW_WIKI_PATH}/.scripts/lint.mjs`), items in `inbox/` must be categorized into their permanent MECE directory and removed from here.
+- During routine maintenance (`python3 ${RAINBOW_WIKI_PATH}/.scripts/lint.py`), items in `inbox/` must be categorized into their permanent MECE directory and removed from here.
 
 ---
 

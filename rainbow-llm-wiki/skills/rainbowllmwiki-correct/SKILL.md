@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-correct
-version: 2.0.0
+version: 3.0.0
 description: Protocol for immediately applying direct user fact corrections, overriding epistemic inferences, and propagating changes across linked wiki pages
 author: Rainbowbreeze
 metadata:
@@ -25,7 +25,7 @@ Direct user corrections take absolute primacy over any previous inference, self-
 1. **Locate Target Entity**:
    - Resolve the canonical entity page using the query CLI:
      ```bash
-     bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --lookup "<entity-name>" --json
+     python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --lookup "<entity-name>" --json
      ```
 2. **Update Compiled Truth Immediately (Above `---`)**:
    - Replace the inaccurate or outdated statement in YAML frontmatter (if applicable) and in the body above `---` (Executive Summary, `## State`, domain sections, `## Open Threads`).
@@ -39,14 +39,14 @@ Direct user corrections take absolute primacy over any previous inference, self-
 4. **Propagate Across Connected Pages**:
    - Discover directly linked entities that may repeat the outdated fact:
      ```bash
-     bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --neighbors "<dir>/<slug>" --json
+     python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --neighbors "<dir>/<slug>" --json
      ```
    - Inspect inbound and outbound neighbor pages; if any quote the superseded fact (e.g., an outdated role, company, or school leadership contact), update their Compiled Truth and prepend a matching `[User Correction]` entry to their `## Timeline` as well.
 5. **Rebuild Indexes, Validate & Log**:
    ```bash
-   bun ${RAINBOW_WIKI_PATH}/.scripts/index.mjs
-   bun ${RAINBOW_WIKI_PATH}/.scripts/graph.mjs
-   bun ${RAINBOW_WIKI_PATH}/.scripts/lint.mjs
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/index.py
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/graph.py
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/lint.py
    ```
    - Append a `CORRECT` entry to `${RAINBOW_WIKI_PATH}/log.md`:
      `- **YYYY-MM-DD** | \`CORRECT\` | \`<dir>/<slug>.md\` — Applied user correction: <brief description>.`

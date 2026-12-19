@@ -6,7 +6,7 @@
 1. **Execution Plane (`${WORKSPACE_ROOT}`)**: Where the agent runs (`${HERMES_HOME}` or `pwd`). Contains `AGENTS.md` and `skills/`. Framework files here (`AGENTS.md`, `skills/RESOLVER.md`, `skills/rainbowllmwiki-*`) are owned by the installer and overwritten on upgrade.
 2. **Data Plane (`${RAINBOW_WIKI_PATH}`)**: Dedicated full path where wiki entities, `.scripts/`, and `.custom/` live (e.g., `/path/to/wiki`). **MUST** be explicitly set via `RAINBOW_WIKI_PATH` (installation fails immediately if unset) and **MUST NOT EQUAL** `${WORKSPACE_ROOT}`.
 3. **User Customizations (`${RAINBOW_WIKI_PATH}/.custom/`)**: Created empty on installation and **never overwritten** on upgrade. Store agent-specific overrides here (e.g., `.custom/domains.json` for custom domain titles/ordering).
-4. **JS Runtime (`bun` preferred; `node >= 18` fallback)**: All `.scripts/*.mjs` utilities are zero-dependency standard ESM. `bun` is preferred; when falling back to `node`, Node.js `>= 18` is strictly verified at pre-flight.
+4. **Python Runtime (`python3 >= 3.10`)**: All `.scripts/*.py` utilities are zero-dependency Python Standard Library scripts (no `pip install` or virtual environment required). Python `>= 3.10` is strictly verified at pre-flight.
 5. **Upstream Pinning (Optional)**: Set `WIKI_UPSTREAM_REF` to a Git tag or commit SHA (e.g., `vX.Y.Z`) for reproducible installs; defaults to `main`.
 6. **Known Limitations**: This version does **not** support atomic multi-file updates or concurrent writers. Avoid running upgrades or maintenance concurrently with active ingest/enrich sessions.
 
@@ -26,36 +26,34 @@ if [ -z "${RAINBOW_WIKI_PATH:-}" ]; then
   exit 1
 fi
 
-# 2. Verify JS runtime (bun preferred; node >= 18 verified fallback)
-if command -v bun >/dev/null 2>&1; then
-  JS_RUNTIME="bun"
-elif command -v node >/dev/null 2>&1; then
-  if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)'; then
-    echo "Error: Node.js >= 18 is required (found $(node -v)). Please install Bun (https://bun.sh) or upgrade Node.js."
+# 2. Verify Python runtime (python3 >= 3.10 strictly required)
+if command -v python3 >/dev/null 2>&1; then
+  if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)'; then
+    echo "Error: Python >= 3.10 is required (found $(python3 --version)). Please install or upgrade Python 3.10+."
     exit 1
   fi
-  JS_RUNTIME="node"
+  PYTHON_BIN="python3"
 else
-  echo "Error: Neither 'bun' nor 'node' (>= 18) runtime is installed in PATH."
-  echo "Please install Bun (https://bun.sh) or Node.js (>= 18) and try again."
+  echo "Error: 'python3' (>= 3.10) runtime is not installed in PATH."
+  echo "Please install Python 3.10+ (https://www.python.org) and try again."
   exit 1
 fi
 
 WORKSPACE_ROOT="${HERMES_HOME:-$(pwd)}"
 
 # 3. Normalize paths so trailing slashes or relative segments cannot bypass the guard
-WORKSPACE_ROOT="$("$JS_RUNTIME" -e 'const path=require("path"); console.log(path.resolve(process.argv[1]))' "${WORKSPACE_ROOT}")"
-RAINBOW_WIKI_PATH="$("$JS_RUNTIME" -e 'const path=require("path"); console.log(path.resolve(process.argv[1]))' "${RAINBOW_WIKI_PATH}")"
+WORKSPACE_ROOT="$("$PYTHON_BIN" -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "${WORKSPACE_ROOT}")"
+RAINBOW_WIKI_PATH="$("$PYTHON_BIN" -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "${RAINBOW_WIKI_PATH}")"
 
 if [ "${RAINBOW_WIKI_PATH}" = "${WORKSPACE_ROOT}" ]; then
   echo "Error: RAINBOW_WIKI_PATH (${RAINBOW_WIKI_PATH}) cannot equal WORKSPACE_ROOT (${WORKSPACE_ROOT})."
   exit 1
 fi
 
-echo "Pre-flight paths OK: JS_RUNTIME=${JS_RUNTIME} | WORKSPACE_ROOT=${WORKSPACE_ROOT} | RAINBOW_WIKI_PATH=${RAINBOW_WIKI_PATH}"
+echo "Pre-flight paths OK: PYTHON_BIN=${PYTHON_BIN} ($(python3 --version)) | WORKSPACE_ROOT=${WORKSPACE_ROOT} | RAINBOW_WIKI_PATH=${RAINBOW_WIKI_PATH}"
 ```
 
-### 1.2 Version Check (Self-Contained, Reuses `version.mjs`)
+### 1.2 Version Check (Self-Contained, Reuses `version.py`)
 Before downloading tarballs or modifying files, probe the installed version and compare it against upstream GitHub:
 
 ```bash
@@ -66,19 +64,17 @@ if [ -z "${RAINBOW_WIKI_PATH:-}" ]; then
   exit 1
 fi
 
-if command -v bun >/dev/null 2>&1; then
-  JS_RUNTIME="bun"
-elif command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)'; then
-  JS_RUNTIME="node"
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)'; then
+  PYTHON_BIN="python3"
 else
-  echo "Error: Neither 'bun' nor 'node' (>= 18) runtime is available."
+  echo "Error: 'python3' (>= 3.10) runtime is not available."
   exit 1
 fi
 
 WORKSPACE_ROOT="${HERMES_HOME:-$(pwd)}"
 WIKI_UPSTREAM_REF="${WIKI_UPSTREAM_REF:-main}"
-WORKSPACE_ROOT="$("$JS_RUNTIME" -e 'const path=require("path"); console.log(path.resolve(process.argv[1]))' "${WORKSPACE_ROOT}")"
-RAINBOW_WIKI_PATH="$("$JS_RUNTIME" -e 'const path=require("path"); console.log(path.resolve(process.argv[1]))' "${RAINBOW_WIKI_PATH}")"
+WORKSPACE_ROOT="$("$PYTHON_BIN" -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "${WORKSPACE_ROOT}")"
+RAINBOW_WIKI_PATH="$("$PYTHON_BIN" -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "${RAINBOW_WIKI_PATH}")"
 
 if [ "${RAINBOW_WIKI_PATH}" = "${WORKSPACE_ROOT}" ]; then
   echo "Error: RAINBOW_WIKI_PATH (${RAINBOW_WIKI_PATH}) cannot equal WORKSPACE_ROOT (${WORKSPACE_ROOT})."
@@ -87,18 +83,24 @@ fi
 
 INSTALLED_VERSION="0.0.0"
 if [ -f "${RAINBOW_WIKI_PATH}/.version" ]; then
-  INSTALLED_VERSION="$("$JS_RUNTIME" -e '
-    const fs = require("fs");
-    try { console.log(JSON.parse(fs.readFileSync(process.argv[1], "utf-8")).version || "0.0.0"); }
-    catch { console.log("0.0.0"); }
-  ' "${RAINBOW_WIKI_PATH}/.version")"
+  INSTALLED_VERSION="$("$PYTHON_BIN" -c '
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as fh:
+        print(json.load(fh).get("version") or "0.0.0")
+except Exception:
+    print("0.0.0")
+' "${RAINBOW_WIKI_PATH}/.version")"
 fi
 
 # Fetch upstream release version from GitHub without downloading full repository
 UPSTREAM_JSON="$(curl -fsSL "https://raw.githubusercontent.com/rainbowbreeze/rainbow-harness/${WIKI_UPSTREAM_REF}/rainbow-llm-wiki/version.json" 2>/dev/null || true)"
-UPSTREAM_VERSION="$("$JS_RUNTIME" -e '
-  try { console.log(JSON.parse(process.argv[1]).version || ""); }
-  catch { console.log(""); }
+UPSTREAM_VERSION="$("$PYTHON_BIN" -c '
+import json, sys
+try:
+    print(json.loads(sys.argv[1]).get("version") or "")
+except Exception:
+    print("")
 ' "${UPSTREAM_JSON}")"
 
 if [ -z "${UPSTREAM_VERSION}" ]; then
@@ -109,46 +111,62 @@ fi
 if [ "${INSTALLED_VERSION}" = "0.0.0" ]; then
   VERSION_CMP="1"
 else
-  # Reuse installed version.mjs when compatible; fall back safely on older/incompatible versions
-  VERSION_CMP="$("$JS_RUNTIME" -e '
-    const fs = require("fs");
-    const { pathToFileURL } = require("url");
-    const fallbackCmp = (v1, v2) => {
-      const parse = (v) => {
-        const clean = String(v || "0").trim().replace(/^v/, "").split("+")[0];
-        const dash = clean.indexOf("-");
-        const core = dash >= 0 ? clean.slice(0, dash) : clean;
-        const pre = dash >= 0 ? clean.slice(dash + 1) : "";
-        const [major = 0, minor = 0, patch = 0] = core.split(".").map(n => parseInt(n, 10) || 0);
-        return { major, minor, patch, pre };
-      };
-      const a = parse(v1), b = parse(v2);
-      if (a.major !== b.major) return a.major > b.major ? 1 : -1;
-      if (a.minor !== b.minor) return a.minor > b.minor ? 1 : -1;
-      if (a.patch !== b.patch) return a.patch > b.patch ? 1 : -1;
-      if (a.pre === "" && b.pre !== "") return 1;
-      if (a.pre !== "" && b.pre === "") return -1;
-      return a.pre === b.pre ? 0 : (a.pre > b.pre ? 1 : -1);
-    };
-    const [up, inst, scriptPath] = process.argv.slice(1);
-    (async () => {
-      if (scriptPath && fs.existsSync(scriptPath)) {
-        try {
-          const mod = await import(pathToFileURL(scriptPath).href);
-          if (typeof mod?.compareSemver === "function") {
-            console.log(mod.compareSemver(up, inst));
-            return;
-          }
-        } catch {}
-      }
-      console.log(fallbackCmp(up, inst));
-    })();
-  ' "${UPSTREAM_VERSION}" "${INSTALLED_VERSION}" "${RAINBOW_WIKI_PATH}/.scripts/version.mjs")"
+  # Reuse installed version.py when compatible; fall back safely on older/incompatible or legacy JS installs
+  VERSION_CMP="$("$PYTHON_BIN" -c '
+import importlib.util, os, re, sys
+sys.dont_write_bytecode = True
+
+def fallback_cmp(v1, v2):
+    def parse(v):
+        clean = re.sub(r"^v", "", str(v or "0").strip()).split("+", 1)[0]
+        core, pre = clean.split("-", 1) if "-" in clean else (clean, "")
+        parts = [int(p) if re.fullmatch(r"\d+", p) else 0 for p in core.split(".")]
+        while len(parts) < 3:
+            parts.append(0)
+        return parts[0], parts[1], parts[2], pre
+    a, b = parse(v1), parse(v2)
+    for x, y in zip(a[:3], b[:3]):
+        if x != y:
+            return 1 if x > y else -1
+    if a[3] == "" and b[3] != "":
+        return 1
+    if a[3] != "" and b[3] == "":
+        return -1
+    if a[3] == b[3]:
+        return 0
+    ids1, ids2 = a[3].split("."), b[3].split(".")
+    for i in range(max(len(ids1), len(ids2))):
+        if i >= len(ids1): return -1
+        if i >= len(ids2): return 1
+        x, y = ids1[i], ids2[i]
+        if x == y: continue
+        xn, yn = x.isdigit(), y.isdigit()
+        if xn and yn: return 1 if int(x) > int(y) else -1
+        if xn != yn: return -1 if xn else 1
+        return 1 if x > y else -1
+    return 0
+
+up, inst, script_path = sys.argv[1], sys.argv[2], sys.argv[3]
+if script_path and os.path.exists(script_path):
+    try:
+        spec = importlib.util.spec_from_file_location("rainbow_version", script_path)
+        if spec and spec.loader:
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            if callable(getattr(mod, "compare_semver", None)):
+                print(mod.compare_semver(up, inst))
+                raise SystemExit(0)
+    except SystemExit:
+        raise
+    except Exception:
+        pass
+print(fallback_cmp(up, inst))
+' "${UPSTREAM_VERSION}" "${INSTALLED_VERSION}" "${RAINBOW_WIKI_PATH}/.scripts/version.py")"
 fi
 
 echo "--- PRE-FLIGHT RESULTS ---"
 echo "INSTALLED_VERSION=${INSTALLED_VERSION} | UPSTREAM_VERSION=${UPSTREAM_VERSION} | VERSION_CMP=${VERSION_CMP} | REF=${WIKI_UPSTREAM_REF}"
-echo "JS_RUNTIME=${JS_RUNTIME} | WORKSPACE_ROOT=${WORKSPACE_ROOT} | RAINBOW_WIKI_PATH=${RAINBOW_WIKI_PATH}"
+echo "PYTHON_BIN=${PYTHON_BIN} | WORKSPACE_ROOT=${WORKSPACE_ROOT} | RAINBOW_WIKI_PATH=${RAINBOW_WIKI_PATH}"
 ```
 
 **Agent Decision Logic (based on `VERSION_CMP`):**
@@ -161,13 +179,13 @@ echo "JS_RUNTIME=${JS_RUNTIME} | WORKSPACE_ROOT=${WORKSPACE_ROOT} | RAINBOW_WIKI
 Ask operator: *"Ready for [Install/Upgrade] to v${UPSTREAM_VERSION} (ref: ${WIKI_UPSTREAM_REF})?
 - Workspace: ${WORKSPACE_ROOT}
 - Wiki Path: ${RAINBOW_WIKI_PATH}
-- Runtime: ${JS_RUNTIME}"*
+- Runtime: ${PYTHON_BIN}"*
 (Wait for explicit approval before proceeding to Phase 2).
 
 ---
 
 ## 2. Upstream Staging, Safe Sync & Bootstrapping (Self-Contained)
-> **Agent Execution Rule:** This block is self-contained (safe to run in a fresh shell after confirmation), cleans up its temporary staging directory automatically on exit, preserves all user entity pages, custom domains, and `${RAINBOW_WIKI_PATH}/.custom/`, and updates `AGENTS.md`, `skills/RESOLVER.md`, `skills/rainbowllmwiki-*`, and `.scripts/*.mjs`.
+> **Agent Execution Rule:** This block is self-contained (safe to run in a fresh shell after confirmation), cleans up its temporary staging directory automatically on exit, preserves all user entity pages, custom domains, and `${RAINBOW_WIKI_PATH}/.custom/`, and updates `AGENTS.md`, `skills/RESOLVER.md`, `skills/rainbowllmwiki-*`, and `.scripts/*.py` (removing obsolete v2.x `.scripts/*.mjs` files if present).
 
 ```bash
 set -euo pipefail
@@ -177,19 +195,17 @@ if [ -z "${RAINBOW_WIKI_PATH:-}" ]; then
   exit 1
 fi
 
-if command -v bun >/dev/null 2>&1; then
-  JS_RUNTIME="bun"
-elif command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)'; then
-  JS_RUNTIME="node"
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)'; then
+  PYTHON_BIN="python3"
 else
-  echo "Error: Neither 'bun' nor 'node' (>= 18) runtime is available."
+  echo "Error: 'python3' (>= 3.10) runtime is not available."
   exit 1
 fi
 
 WORKSPACE_ROOT="${HERMES_HOME:-$(pwd)}"
 WIKI_UPSTREAM_REF="${WIKI_UPSTREAM_REF:-main}"
-WORKSPACE_ROOT="$("$JS_RUNTIME" -e 'const path=require("path"); console.log(path.resolve(process.argv[1]))' "${WORKSPACE_ROOT}")"
-RAINBOW_WIKI_PATH="$("$JS_RUNTIME" -e 'const path=require("path"); console.log(path.resolve(process.argv[1]))' "${RAINBOW_WIKI_PATH}")"
+WORKSPACE_ROOT="$("$PYTHON_BIN" -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "${WORKSPACE_ROOT}")"
+RAINBOW_WIKI_PATH="$("$PYTHON_BIN" -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "${RAINBOW_WIKI_PATH}")"
 
 if [ "${RAINBOW_WIKI_PATH}" = "${WORKSPACE_ROOT}" ]; then
   echo "Error: RAINBOW_WIKI_PATH (${RAINBOW_WIKI_PATH}) cannot equal WORKSPACE_ROOT (${WORKSPACE_ROOT})."
@@ -201,11 +217,14 @@ PREVIOUS_VERSION="0.0.0"
 if [ ! -f "${RAINBOW_WIKI_PATH}/.version" ]; then
   IS_FRESH_INSTALL="true"
 else
-  PREVIOUS_VERSION="$("$JS_RUNTIME" -e '
-    const fs = require("fs");
-    try { console.log(JSON.parse(fs.readFileSync(process.argv[1], "utf-8")).version || "0.0.0"); }
-    catch { console.log("0.0.0"); }
-  ' "${RAINBOW_WIKI_PATH}/.version")"
+  PREVIOUS_VERSION="$("$PYTHON_BIN" -c '
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as fh:
+        print(json.load(fh).get("version") or "0.0.0")
+except Exception:
+    print("0.0.0")
+' "${RAINBOW_WIKI_PATH}/.version")"
 fi
 
 STAGING_DIR="$(mktemp -d /tmp/rainbow-llm-wiki-staging.XXXXXX)"
@@ -222,11 +241,13 @@ if [ ! -f "${PKG_DIR}/version.json" ]; then
   exit 1
 fi
 
-UPSTREAM_VERSION="$("$JS_RUNTIME" -e '
-  const fs = require("fs");
-  const v = JSON.parse(fs.readFileSync(process.argv[1], "utf-8")).version;
-  if (!v) process.exit(1);
-  console.log(v);
+UPSTREAM_VERSION="$("$PYTHON_BIN" -c '
+import json, sys
+with open(sys.argv[1], "r", encoding="utf-8") as fh:
+    v = json.load(fh).get("version")
+if not v:
+    raise SystemExit(1)
+print(v)
 ' "${PKG_DIR}/version.json")"
 
 # 2. Scaffold Core Internal Directories (.custom is left empty for user overrides and never overwritten)
@@ -253,46 +274,60 @@ cp "${PKG_DIR}/AGENTS.md" "${WORKSPACE_ROOT}/AGENTS.md"
 # Clean up obsolete alternate filenames from older shared-workspace installs if present
 rm -f "${WORKSPACE_ROOT}/AGENTS.rainbow-llm-wiki.md" "${WORKSPACE_ROOT}/skills/rainbowllmwiki-RESOLVER.md"
 
-# 5. Copy Zero-Dependency ESM Automation Utilities into Data Plane (.scripts/*.mjs only)
-cp "${PKG_DIR}/BRAIN/.scripts"/*.mjs "${RAINBOW_WIKI_PATH}/.scripts/"
+# 5. Copy Zero-Dependency Python Automation Utilities into Data Plane (.scripts/*.py)
+#    and clean up obsolete framework-owned v2.x .mjs scripts if upgrading from JS
+cp "${PKG_DIR}/BRAIN/.scripts"/*.py "${RAINBOW_WIKI_PATH}/.scripts/"
+rm -f "${RAINBOW_WIKI_PATH}/.scripts/"{resolve-brain,lib,lint,index,graph,stats,query,version,migrate}.mjs
+rm -rf "${RAINBOW_WIKI_PATH}/.scripts/__pycache__"
 
 # 6. Update Core Data Plane Taxonomy and Schema
 cp "${PKG_DIR}/BRAIN/RESOLVER.md" "${PKG_DIR}/BRAIN/schema.md" "${RAINBOW_WIKI_PATH}/"
 
 # 7. Write Data Plane Version Metadata File (${RAINBOW_WIKI_PATH}/.version)
 # Separate pinned install `ref` from `update_channel` ("main") and preserve migration history on upgrade
-"$JS_RUNTIME" -e '
-  const fs = require("fs");
-  const { pathToFileURL } = require("url");
-  const [versionFile, upstreamVersion, ref, isFresh, migrateScript] = process.argv.slice(1);
-  let prev = {};
-  if (fs.existsSync(versionFile)) {
-    try { prev = JSON.parse(fs.readFileSync(versionFile, "utf-8")); } catch {}
-  }
-  (async () => {
-    let appliedMigrations = Array.isArray(prev.applied_migrations) ? prev.applied_migrations : [];
-    let schemaVersion = prev.schema_version || prev.version || "0.0.0";
-    if (isFresh === "true") {
-      schemaVersion = upstreamVersion;
-      try {
-        const mod = await import(pathToFileURL(migrateScript).href);
-        if (Array.isArray(mod?.MIGRATIONS)) {
-          appliedMigrations = mod.MIGRATIONS.map(m => m.id);
-        }
-      } catch {}
-    }
-    const payload = {
-      version: upstreamVersion,
-      installed_at: new Date().toISOString(),
-      upstream: "rainbowbreeze/rainbow-harness",
-      ref,
-      update_channel: prev.update_channel || "main",
-      schema_version: schemaVersion,
-      applied_migrations: appliedMigrations
-    };
-    fs.writeFileSync(versionFile, JSON.stringify(payload, null, 2) + "\n", "utf-8");
-  })();
-' "${RAINBOW_WIKI_PATH}/.version" "${UPSTREAM_VERSION}" "${WIKI_UPSTREAM_REF}" "${IS_FRESH_INSTALL}" "${RAINBOW_WIKI_PATH}/.scripts/migrate.mjs"
+"$PYTHON_BIN" -c '
+import datetime, importlib.util, json, os, sys
+sys.dont_write_bytecode = True
+
+version_file, upstream_version, ref, is_fresh, migrate_script = sys.argv[1:6]
+prev = {}
+if os.path.exists(version_file):
+    try:
+        with open(version_file, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+            if isinstance(data, dict):
+                prev = data
+    except Exception:
+        prev = {}
+
+applied_migrations = prev.get("applied_migrations") if isinstance(prev.get("applied_migrations"), list) else []
+schema_version = prev.get("schema_version") or prev.get("version") or "0.0.0"
+
+if is_fresh == "true":
+    schema_version = upstream_version
+    try:
+        spec = importlib.util.spec_from_file_location("rainbow_migrate", migrate_script)
+        if spec and spec.loader:
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            migs = getattr(mod, "MIGRATIONS", None)
+            if isinstance(migs, list):
+                applied_migrations = [m["id"] for m in migs if isinstance(m, dict) and "id" in m]
+    except Exception:
+        pass
+
+payload = {
+    "version": upstream_version,
+    "installed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+    "upstream": "rainbowbreeze/rainbow-harness",
+    "ref": ref,
+    "update_channel": prev.get("update_channel") or "main",
+    "schema_version": schema_version,
+    "applied_migrations": applied_migrations,
+}
+with open(version_file, "w", encoding="utf-8") as fh:
+    fh.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+' "${RAINBOW_WIKI_PATH}/.version" "${UPSTREAM_VERSION}" "${WIKI_UPSTREAM_REF}" "${IS_FRESH_INSTALL}" "${RAINBOW_WIKI_PATH}/.scripts/migrate.py"
 
 # 8. Bootstrapping (Fresh Install) vs Upgrade Log Entry + Versioned Data Migrations
 if [ ! -f "${RAINBOW_WIKI_PATH}/log.md" ]; then
@@ -308,7 +343,7 @@ else
   printf -- "- **%s** | \`SYSTEM_UPGRADE\` | \`.\` — Upgraded v%s -> v%s (ref: %s) at %s.\n" \
     "$(date -u +"%Y-%m-%d")" "${PREVIOUS_VERSION}" "${UPSTREAM_VERSION}" "${WIKI_UPSTREAM_REF}" "${RAINBOW_WIKI_PATH}" >> "${RAINBOW_WIKI_PATH}/log.md"
   # Run all pending versioned migrations between PREVIOUS_VERSION and UPSTREAM_VERSION
-  RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$JS_RUNTIME" "${RAINBOW_WIKI_PATH}/.scripts/migrate.mjs" \
+  RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$PYTHON_BIN" "${RAINBOW_WIKI_PATH}/.scripts/migrate.py" \
     --from "${PREVIOUS_VERSION}" --to "${UPSTREAM_VERSION}"
 fi
 
@@ -326,25 +361,23 @@ if [ -z "${RAINBOW_WIKI_PATH:-}" ]; then
   exit 1
 fi
 
-if command -v bun >/dev/null 2>&1; then
-  JS_RUNTIME="bun"
-elif command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)'; then
-  JS_RUNTIME="node"
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)'; then
+  PYTHON_BIN="python3"
 else
-  echo "Error: Neither 'bun' nor 'node' (>= 18) runtime is available."
+  echo "Error: 'python3' (>= 3.10) runtime is not available."
   exit 1
 fi
 
 WORKSPACE_ROOT="${HERMES_HOME:-$(pwd)}"
 
 cd "${WORKSPACE_ROOT}"
-RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$JS_RUNTIME" "${RAINBOW_WIKI_PATH}/.scripts/version.mjs"
-RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$JS_RUNTIME" "${RAINBOW_WIKI_PATH}/.scripts/lint.mjs"
-RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$JS_RUNTIME" "${RAINBOW_WIKI_PATH}/.scripts/index.mjs"
-RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$JS_RUNTIME" "${RAINBOW_WIKI_PATH}/.scripts/graph.mjs"
-RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$JS_RUNTIME" "${RAINBOW_WIKI_PATH}/.scripts/stats.mjs"
+RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$PYTHON_BIN" "${RAINBOW_WIKI_PATH}/.scripts/version.py"
+RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$PYTHON_BIN" "${RAINBOW_WIKI_PATH}/.scripts/lint.py"
+RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$PYTHON_BIN" "${RAINBOW_WIKI_PATH}/.scripts/index.py"
+RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$PYTHON_BIN" "${RAINBOW_WIKI_PATH}/.scripts/graph.py"
+RAINBOW_WIKI_PATH="${RAINBOW_WIKI_PATH}" "$PYTHON_BIN" "${RAINBOW_WIKI_PATH}/.scripts/stats.py"
 ```
-Verify `lint.mjs` reports 0 errors and all indexes (`index.md`, `aliases.json`, `graph.json`, `graph.md`) are populated inside `${RAINBOW_WIKI_PATH}`.
+Verify `lint.py` reports 0 errors and all indexes (`index.md`, `aliases.json`, `graph.json`, `graph.md`) are populated inside `${RAINBOW_WIKI_PATH}`.
 
 ---
 
@@ -360,7 +393,7 @@ Verify `lint.mjs` reports 0 errors and all indexes (`index.md`, `aliases.json`, 
 |---|---|
 | Routine check / Cleanup | Run `rainbowllmwiki-maintain` (version check, lint, empty inbox, graph, stats) |
 | New info (email, notes, meetings, events, deals, schools) | Run `rainbowllmwiki-ingest` $\to$ `rainbowllmwiki-enrich` |
-| Search, backlinks, open threads | Run `rainbowllmwiki-query` (via `query.mjs` CLI) |
+| Search, backlinks, open threads | Run `rainbowllmwiki-query` (via `query.py` CLI) |
 | User fact correction | Run `rainbowllmwiki-correct` (update Compiled Truth, propagate, prepend Timeline) |
 | Duplicate entities | Run `rainbowllmwiki-dedup-merge` (never delete; move duplicate to `archive/`) |
 | Framework upgrade | Run `rainbowllmwiki-update` (supports pinned `WIKI_UPSTREAM_REF`) |

@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-query
-version: 2.0.0
+version: 3.0.0
 description: CLI-assisted search, Compiled Truth retrieval, backlink traversal, and synthesis protocol across pure Markdown files in the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:
@@ -22,36 +22,36 @@ How to answer complex user questions and trace entity relationships efficiently 
 
 ## 1. Search Strategies (CLI-First)
 
-Always use `${RAINBOW_WIKI_PATH}/.scripts/query.mjs` (supports `--json` for compact machine-readable output) before opening full Markdown files, `index.md`, or `graph.md`:
+Always use `${RAINBOW_WIKI_PATH}/.scripts/query.py` (supports `--json` for compact machine-readable output) before opening full Markdown files, `index.md`, or `graph.md`:
 
 1. **Exact, Alias, Email & Phone Lookup**:
    ```bash
-   bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --lookup "Augusta Ada King" --json
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --lookup "Augusta Ada King" --json
    ```
    - Matches `id`, `title`, `aliases`, `emails`, and normalized `phones` (exact matches first, then partial matches).
    - Example: Looking up `"Augusta Ada King"` or `"+442079460991"` resolves directly to `people/ada-lovelace.md`.
 2. **Read Compiled Truth Only (Context-Window Safe)**:
    ```bash
-   bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --truth "people/ada-lovelace" --json
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --truth "people/ada-lovelace" --json
    ```
    - Returns ONLY frontmatter + Compiled Truth above `---` (plus a count of Timeline events below `---`), omitting long Timelines and raw meeting transcripts. Read the full file only when historical chronology or transcript evidence is specifically needed.
 3. **Full-Text Search Across Active Entities**:
    ```bash
-   bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --search "poetic science" --json
-   bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --search "roadmap" --domain meetings --scope all --limit 10 --json
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --search "poetic science" --json
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --search "roadmap" --domain meetings --scope all --limit 10 --json
    ```
    - Excludes `archive/` automatically; defaults to `--scope truth` (frontmatter + Compiled Truth) to avoid noisy hits inside raw transcripts and old timelines; pass `--scope all` to include content below `---`. Combine with `--domain <dir>`, `--tag <tag>`, and `--limit <N>`.
 4. **Backlink & Relationship Traversal (Uses Fresh `graph.json` Cache)**:
    ```bash
-   bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --backlinks "people/ada-lovelace" --json
-   bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --neighbors "people/ada-lovelace" --json
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --backlinks "people/ada-lovelace" --json
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --neighbors "people/ada-lovelace" --json
    ```
    - Automatically reuses `${RAINBOW_WIKI_PATH}/graph.json` when fresh (mtime-verified), falling back to a live scan if any file changed.
 5. **Domain, Tag & Open Threads Filtering**:
    ```bash
-   bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --tag "ai" --json
-   bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --domain "schools" --json
-   bun ${RAINBOW_WIKI_PATH}/.scripts/query.mjs --open-threads --json
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --tag "ai" --json
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --domain "schools" --json
+   python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --open-threads --json
    ```
 6. **Deep Semantic Synthesis**:
    - Pull Compiled Truth via `--truth` for matched entities and inspect `## Timeline` only when provenance or chronology is requested.
