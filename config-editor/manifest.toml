@@ -147,6 +147,10 @@ commands = [
   "config set terminal.cwd /opt/data",
   "config set model.default google/gemini-4-hydrogen",
   "config set model.provider vertex",
+  # No reasoning, tool progress and mid turn considerations shown
+  "config set display.show_reasoning false",
+  "config set display.tool_progress_command off",
+  "config set display.interim_assistant_messages false",
   # whole number >= 0; default: 90
   "config set sessions.retention_days 30",
   # Install necessary packages for STT and TTS
@@ -269,6 +273,12 @@ commands = [
   "config set terminal.cwd /opt/data",
   "config set model.default google/gemini-4-hydrogen",
   "config set model.provider vertex",
+  # No reasoning display in Telegram
+  "config set display.platforms.telegram.show_reasoning false",
+  # or "log": no tool-progress bubbles in the chat
+  "config set display.platforms.telegram.tool_progress off",
+  # no mid-turn commentary, only the final reply
+  "config set display.platforms.telegram.interim_assistant_messages false",
   # Install necessary packages for STT and TTS
   "pm install --extra stt-whisper",
   "pm install --extra piper",
