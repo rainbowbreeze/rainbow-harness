@@ -54,7 +54,6 @@ class CatalogItem(TypedDict):
     ask_mode: AskMode
     brand: str | None
     size: str | None
-    default_qty: int | float
     unit: str
     aisle: str
     store: str
@@ -1007,12 +1006,16 @@ class ShoppingStore:
             meta_parts.append(size)
         meta_str = f" ({', '.join(meta_parts)})" if meta_parts else ""
 
-        details: list[str] = [f"qt. abituale {format_qty(item['default_qty'], item['unit'])}"]
+        details: list[str] = []
 
         price = item["price"]
         if price is not None:
             price_unit = (item["price_unit"] or item["unit"] or "pz").strip()
             details.append(f"~{format_eur(price, symbol)}/{price_unit}")
+        else:
+            unit = (item["unit"] or "pz").strip()
+            if normalize_text(unit) not in {"", "pz", "pezzo", "pezzi"}:
+                details.append(f"unità: {unit}")
 
         if item["ask_mode"] == "variant":
             if item["variants"]:
@@ -1029,7 +1032,9 @@ class ShoppingStore:
         if item["notes"]:
             details.append(f"_{item['notes']}_")
 
-        return f"- **{title}**{meta_str} (`{item['id']}`) — {' · '.join(details)}"
+        if details:
+            return f"- **{title}**{meta_str} (`{item['id']}`) — {' · '.join(details)}"
+        return f"- **{title}**{meta_str} (`{item['id']}`)"
 
     def render_catalog_markdown(
         self,
@@ -1141,7 +1146,6 @@ def _attach_active_info(item: CatalogItem, active: ActiveListData | None) -> Loo
         "ask_mode": item["ask_mode"],
         "brand": item["brand"],
         "size": item["size"],
-        "default_qty": item["default_qty"],
         "unit": item["unit"],
         "aisle": item["aisle"],
         "store": item["store"],
@@ -1461,7 +1465,6 @@ def cmd_catalog_add(store: ShoppingStore, args: CLIArgs) -> JsonPayload:
         "ask_mode": ask_mode,
         "brand": normalize_brand(args.brand),
         "size": clean_optional_str(args.size),
-        "default_qty": parse_qty(args.qty) if args.qty is not None else 1,
         "unit": unit,
         "aisle": aisle,
         "store": item_store,
@@ -1507,8 +1510,6 @@ def cmd_catalog_update(store: ShoppingStore, args: CLIArgs) -> JsonPayload:
         item["brand"] = normalize_brand(args.brand)
     if args.size is not None:
         item["size"] = clean_optional_str(args.size)
-    if args.qty is not None:
-        item["default_qty"] = parse_qty(args.qty)
     if args.unit is not None:
         item["unit"] = require_non_empty_str(args.unit, field_name="unit")
         if args.price_unit is None and normalize_text(item["price_unit"]) == normalize_text(old_unit):
@@ -1778,7 +1779,7 @@ def cmd_list_add(store: ShoppingStore, args: CLIArgs) -> JsonPayload:
         variant = clean_optional_str(args.variant)
         entry_id = build_entry_id(cat_item["id"], variant, item_store)
         unit = require_non_empty_str(args.unit, field_name="unit") if args.unit is not None else (cat_item["unit"] or "pz")
-        qty = parse_qty(args.qty) if args.qty is not None else cat_item["default_qty"]
+        qty = parse_qty(args.qty) if args.qty is not None else 1
         price = parse_price(args.price) if args.price is not None else cat_item["price"]
         price_unit = clean_optional_str(args.price_unit) or cat_item["price_unit"] or unit
         name = require_non_empty_str(args.name, field_name="name") if args.name is not None else cat_item["name"]
@@ -2308,9 +2309,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_cat_add.add_argument("--alias", dest="aliases", action="append", default=[], help="Alias (repeatable)")
     p_cat_add.add_argument("--ask-mode", choices=VALID_ASK_MODES, help="auto | variant | always-ask")
     p_cat_add.add_argument("--brand", help="Preferred brand (or 'indifferente')")
-    p_cat_add.add_argument("--size", help="Package size/format (e.g. '1L', '400g', '500g')")
-    p_cat_add.add_argument("--qty", help="Default quantity (e.g. 2, 0.5)")
-    p_cat_add.add_argument("--unit", help="Quantity unit (default: pz)")
+    p_cat_add.add_argument("--size", help="Package size/format (e.g. '4 rotoli', '8 rotoli', '1L', '400g', '500g')")
+    p_cat_add.add_argument("--unit", help="Purchase/pricing unit (default: pz; e.g. pz, kg, g)")
     p_cat_add.add_argument("--aisle", help="Store aisle/reparto (default: Altro; e.g. 'Latticini & Frigo')")
     p_cat_add.add_argument("--store", help="Preferred store (default from config.json)")
     p_cat_add.add_argument("--price", help="Estimated unit price in EUR (e.g. 1.89 or 1,89)")
@@ -2325,9 +2325,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_cat_upd.add_argument("--name", help="New display name")
     p_cat_upd.add_argument("--ask-mode", choices=VALID_ASK_MODES, help="auto | variant | always-ask")
     p_cat_upd.add_argument("--brand", help="New preferred brand ('indifferente' or 'clear')")
-    p_cat_upd.add_argument("--size", help="New package size ('clear' to empty)")
-    p_cat_upd.add_argument("--qty", help="New default quantity")
-    p_cat_upd.add_argument("--unit", help="New unit")
+    p_cat_upd.add_argument("--size", help="New package size/format (e.g. '4 rotoli', '8 rotoli', or 'clear' to empty)")
+    p_cat_upd.add_argument("--unit", help="New purchase/pricing unit")
     p_cat_upd.add_argument("--aisle", help="New aisle/reparto")
     p_cat_upd.add_argument("--store", help="New default store")
     p_cat_upd.add_argument("--price", help="New estimated price ('clear' to remove)")

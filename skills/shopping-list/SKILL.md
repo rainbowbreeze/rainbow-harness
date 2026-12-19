@@ -1,7 +1,7 @@
 ---
 name: shopping-list
 description: >-
-  Use this skill when the user asks to add items to the shopping list, says something ran out (e.g., 'mi manca il latte', 'sono finite le sottilette', 'add to shopping list'), registers or saves habitual products into the catalog without adding them to the shopping list (e.g., 'aggiungi al catalogo', 'salva nel catalogo senza comprarlo'), checks what needs to be bought, browses or updates recurring product preferences (brand, format, quantity, store, estimated price, or multiple online URLs), filters the list by store, or closes a completed shopping trip.
+  Use this skill when the user asks to add items to the shopping list, says something ran out (e.g., 'mi manca il latte', 'sono finite le sottilette', 'add to shopping list'), registers or saves habitual products into the catalog without adding them to the shopping list (e.g., 'aggiungi al catalogo', 'salva nel catalogo senza comprarlo'), checks what needs to be bought, browses or updates recurring product preferences (brand, package size/format, store, estimated price, or multiple online URLs), filters the list by store, or closes a completed shopping trip.
 version: 1.0.1
 author: Rainbowbreeze
 license: MIT
@@ -18,7 +18,7 @@ required_environment_variables:
 
 # Personal Multi-Store Shopping List
 
-Manage a personal, multi-store shopping list stored under `${BRAIN_SHOPPINGLIST_PATH}/` that learns recurring product preferences over time (brand, format, quantity, aisle, store, estimated price, and multiple online shopping URLs) through a zero-dependency Python CLI (`scripts/shopping.py`).
+Manage a personal, multi-store shopping list stored under `${BRAIN_SHOPPINGLIST_PATH}/` that learns recurring product preferences over time (brand, package size/format, aisle, store, estimated price, and multiple online shopping URLs) through a zero-dependency Python CLI (`scripts/shopping.py`).
 
 ## When to Use
 
@@ -41,9 +41,10 @@ Invoke this skill when the user asks to:
    - All user-facing replies, product names, aliases, aisles (*reparti*), store names, currency formatting (`€1,89`), and generated Markdown (`lista.md`, `storico.md`) are in **Italian** (unless the user explicitly speaks another language).
 4. **Single-User Simplicity:** Do not ask for or track who added an item.
 5. **Multi-Store Organization:** Every item has a `store` (default: `Supermercato`; e.g., `Supermercato`, `Mercato`, `Farmacia`, `Ferramenta`, `Online`, or custom stores) and an `aisle`.
-6. **Price & Multi-URL Support:** Every catalog and active list item supports an optional `price` (EUR, with `price_unit`) and multiple online shopping `urls` (`Label=https://...`).
-7. **Anti-Spam Link Previews:** Whenever outputting URLs to a chat platform (e.g., Discord or Slack), wrap them in angle brackets — both raw URLs (`<https://example.com>`) and Markdown link targets (`[Label](<https://example.com>)`), or pass `--chat` to `list show` / `catalog list`.
-8. **Error Handling:** If `scripts/shopping.py` exits non-zero, read `stderr` and report the exact error clearly to the user.
+6. **Package Size in Catalog, Purchase Quantity in List:** Store the exact **package format/size** (`--size`, e.g., `4 rotoli`, `8 rotoli`, `1L`, `400g`) in `catalogo.json` because unit prices depend on pack size. Do **not** store a default purchase count in the catalog; purchase quantity (`--qty`, defaulting to `1`) applies only to active shopping list entries (`list add` / `list update`).
+7. **Price & Multi-URL Support:** Every catalog and active list item supports an optional `price` (EUR, with `price_unit`) and multiple online shopping `urls` (`Label=https://...`).
+8. **Anti-Spam Link Previews:** Whenever outputting URLs to a chat platform (e.g., Discord or Slack), wrap them in angle brackets — both raw URLs (`<https://example.com>`) and Markdown link targets (`[Label](<https://example.com>)`), or pass `--chat` to `list show` / `catalog list`.
+9. **Error Handling:** If `scripts/shopping.py` exits non-zero, read `stderr` and report the exact error clearly to the user.
 
 ---
 
@@ -76,25 +77,25 @@ Follow these steps in order when the user names one or more needed items:
    ```
 2. **Triage Without Blocking:** Handle every result immediately without blocking known items on unknown ones:
    - **`status: "exact"` + `ask_mode: "auto"` (known habitual product):**
-     - Immediately run `list add --item "<id>" --json` — **do not ask clarifying questions**.
+     - Immediately run `list add --item "<id>" [--qty "<N>"] --json` — **do not ask clarifying questions** (pass `--qty` only if the user explicitly specified a quantity for this trip; otherwise it defaults to `1`).
      - If the CLI returns `status: "already_in_list"`:
        - If the user explicitly asked to add more (e.g., *"aggiungi un altro litro"*), re-run with `--increment` (or `--set-qty` for *"prendine 4"*).
        - Otherwise, report that it is already in the list with its current quantity and ask whether to keep or increase it.
    - **`status: "exact"` + `ask_mode: "variant"` (product family, e.g., *pasta*):**
      - Do not re-ask brand, store, or aisle. Ask only which variant from `variants` (e.g., *"Che formato di pasta De Cecco? Spaghetti n.12, Rigatoni n.24, Mezze Maniche o altro?"*).
-     - Once answered, run `list add --item "<id>" --variant "<chosen>" --json` (and optionally `catalog update --item "<id>" --add-variant "<chosen>" --json` for new recurring variants).
+     - Once answered, run `list add --item "<id>" --variant "<chosen>" [--qty "<N>"] --json` (and optionally `catalog update --item "<id>" --add-variant "<chosen>" --json` for new recurring variants).
    - **`status: "exact"` + `ask_mode: "always-ask"` (variable/seasonal product, e.g., *frutta di stagione*, *carne*):**
      - Do not add silently. Do not re-ask already-known `store` or `aisle`; ask one compact Italian question for the specific details needed this time (type/cut, quantity/weight, or notes), then run `list add --item "<id>" ... --json`.
    - **`status: "ambiguous"`:**
      - Show the returned `candidates` briefly and ask the user to disambiguate.
    - **`status: "not_found"` — Habitual product (groceries, household/pharmacy staples):**
      - Apply **Progressive Profiling (Anti-Interrogation)**: ask **one compact Italian question** tailored to the product type:
-       - Packaged items: type/variant, package size & usual quantity, brand (only if relevant).
-       - Loose/fresh items (fruit, vegetables, bakery): variety & usual quantity/weight (never ask for brand).
+       - Packaged items: type/variant, **package size/format** (e.g., `4 rotoli`, `8 rotoli`, `1L`, `400g` — crucial for accurate pricing), and brand (only if relevant). Do **not** ask for a "usual purchase quantity" to save in the catalog.
+       - Loose/fresh items (fruit, vegetables, bakery): variety & unit/weight for this trip (never ask for brand).
      - Infer obvious `aisle` and `store` (e.g., *tachipirina* → `Farmacia`, *banane* → `Ortofrutta` / `Supermercato`) instead of asking trivial questions.
      - Do not demand `price` or `urls` on every new item; record them whenever the user mentions them.
      - If the user says *"uno qualsiasi"* or *"indifferente"*, pass `--brand indifferente` so brand is never asked again.
-     - Once answered, save to catalog (`catalog add ...`) and add to the active list (`list add ...`).
+     - Once answered, save to catalog (`catalog add ...`) and add to the active list (`list add ... [--qty "<N>"]`).
    - **`status: "not_found"` — One-off / occasional item (e.g., *"candele per torta"*, *"colla a caldo"*, *"regalo"*):**
      - **MANDATORY CONFIRMATION GATE:** Never add a one-off item silently. First propose adding it to the active list and ask for confirmation (e.g., *"Le candele per la torta sembrano un acquisto una tantum: vuoi che le aggiunga alla lista della spesa (e in quale negozio)?"*).
      - Only after explicit confirmation, run `list add --one-off --name "<name>" --store "<store>" --aisle "<aisle>" ... --json`.
@@ -118,18 +119,18 @@ Follow these steps in order:
    ```
 2. **Triage Each Product (Catalog-Only):**
    - **`status: "not_found"`:**
-     - If the user already supplied the essential details (product name plus brand/format/usual quantity where relevant, or explicitly asked to save with defaults), infer obvious `aisle` and `store` and immediately run `catalog add ... --json` — **do not run `list add`**.
+     - If the user already supplied the essential details (product name plus **package size/format** like `4 rotoli` / `250g` / `1L` and brand where relevant, or explicitly asked to save with defaults), infer obvious `aisle` and `store` and immediately run `catalog add ... --json` — **do not run `list add`**.
        ```bash
        python3 <path-to-skill>/scripts/shopping.py catalog add \
          --name "Caffè Qualità Oro 250g" \
          --id "caffe" \
          --alias "caffè" --alias "caffe" \
-         --brand "Lavazza" --size "250g" --qty "2" --unit "pz" \
+         --brand "Lavazza" --size "250g" --unit "pz" \
          --aisle "Dispensa" --store "Supermercato" \
          --price "3,90" \
          --json
        ```
-     - If key habitual details are missing (e.g., the user only said *"Aggiungi al catalogo lo yogurt"*), ask **one compact Italian question** (Progressive Profiling: type/variant, package size & usual quantity, brand only if relevant; never demand optional `price`/`urls`), then save via `catalog add ... --json` only.
+     - If key habitual details are missing (e.g., the user only said *"Aggiungi al catalogo la carta igienica"*), ask **one compact Italian question** (Progressive Profiling: type/variant, **package size/format** e.g. `4 rotoli` vs `8 rotoli`, brand only if relevant; never ask for purchase quantity and never demand optional `price`/`urls`), then save via `catalog add ... --json` only.
      - Use `--ask-mode variant --variant "..."` for product families (e.g., *pasta*) and `--ask-mode always-ask` for variable/seasonal items (e.g., *frutta di stagione*).
    - **`status: "exact"`:**
      - Do **not** create a duplicate.
@@ -141,7 +142,7 @@ Follow these steps in order:
    ```markdown
    ### Catalogo aggiornato
    - **Salvati nel catalogo (non aggiunti alla lista):**
-     - **[Prodotto]** ([Marca, Formato]) — [Negozio] › [Reparto] · qt. abituale [Quantità][ · ~€[prezzo]]
+     - **[Prodotto]** ([Marca, Formato]) — [Negozio] › [Reparto][ · ~€[prezzo]]
    - **Aggiornati:** [Elenco, oppure ometti questa riga se nessuno]
    ```
 4. **Browsing the Catalog** (*"Mostrami il catalogo"*, *"Cosa c'è nel catalogo della farmacia?"*):
@@ -179,7 +180,7 @@ Follow these steps in order:
      --name "Latte intero UHT 1L" \
      --id "latte" \
      --alias "latte" --alias "cartone di latte" \
-     --brand "Granarolo" --size "1L" --qty "2" --unit "pz" \
+     --brand "Granarolo" --size "1L" --unit "pz" \
      --aisle "Latticini & Frigo" --store "Supermercato" \
      --price "1,89" \
      --url "Esselunga=https://www.esselungaacasa.it/example-latte" \
@@ -256,7 +257,7 @@ Follow these steps in order:
 |---|---|
 | Initialize `${BRAIN_SHOPPINGLIST_PATH}` | `shopping.py init --json` |
 | Batch catalog lookup | `shopping.py lookup --query "<q1>" [--query "<q2>"] --json` |
-| Add catalog product (catalog-only) | `shopping.py catalog add --name "<name>" [--id --alias --brand --size --qty --unit --aisle --store --price --price-unit --url --variant --ask-mode --notes] --json` |
+| Add catalog product (catalog-only) | `shopping.py catalog add --name "<name>" [--id --alias --brand --size --unit --aisle --store --price --price-unit --url --variant --ask-mode --notes] --json` |
 | Update catalog product | `shopping.py catalog update --item "<item>" [...fields...] [--sync-active] --json` |
 | Add / remove URLs | `shopping.py catalog url-add --item "<item>" --url "<spec>" [--sync-active] --json` / `catalog url-remove --item "<item>" --target "<url_or_label>" [--sync-active] --json` |
 | Inspect / browse / delete catalog | `shopping.py catalog get\|remove --item "<item>" --json` / `catalog list [--store S] [--aisle A] [--search Q] [--chat] --json` |

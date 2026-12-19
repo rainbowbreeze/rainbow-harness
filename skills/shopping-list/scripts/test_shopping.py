@@ -77,7 +77,6 @@ class ShoppingCLITestCase(unittest.TestCase):
             "--alias", "cartone di latte",
             "--brand", "Granarolo",
             "--size", "1L",
-            "--qty", "2",
             "--unit", "pz",
             "--aisle", "Latticini & Frigo",
             "--store", "Supermercato",
@@ -95,7 +94,6 @@ class ShoppingCLITestCase(unittest.TestCase):
             "--alias", "fette di formaggio",
             "--brand", "Kraft",
             "--size", "400g",
-            "--qty", "1",
             "--aisle", "Latticini & Frigo",
             "--store", "Supermercato",
             "--price", "€2.43",
@@ -109,7 +107,6 @@ class ShoppingCLITestCase(unittest.TestCase):
             "--ask-mode", "variant",
             "--brand", "De Cecco",
             "--size", "500g",
-            "--qty", "2",
             "--aisle", "Dispensa",
             "--store", "Supermercato",
             "--price", "1.35",
@@ -124,7 +121,7 @@ class ShoppingCLITestCase(unittest.TestCase):
             "--id", "carta-igienica",
             "--alias", "carta igienica",
             "--brand", "indifferente",
-            "--qty", "1",
+            "--size", "4 rotoli",
             "--aisle", "Casa & Igiene",
             "--store", "Supermercato",
             "--json",
@@ -148,12 +145,13 @@ class ShoppingCLITestCase(unittest.TestCase):
         item = as_dict(res["item"])
         self.assertEqual(item["price"], 1.89)
         self.assertEqual(item["price_unit"], "pz")
+        self.assertNotIn("default_qty", item)
         urls = as_list(item["urls"])
         self.assertEqual(len(urls), 2)
         self.assertEqual(urls[0], {"label": "Esselunga", "url": "https://www.esselungaacasa.it/latte-granarolo"})
         self.assertEqual(urls[1], {"label": "Amazon", "url": "https://www.amazon.it/dp/B00LATTE"})
 
-        self.run_cli("list", "add", "--item", "latte", "--json")
+        self.run_cli("list", "add", "--item", "latte", "--qty", "2", "--json")
         _, uadd, _ = self.run_cli(
             "catalog", "url-add",
             "--item", "latte",
@@ -250,13 +248,13 @@ class ShoppingCLITestCase(unittest.TestCase):
 
         _, r1, _ = self.run_cli("list", "add", "--item", "latte", "--json")
         self.assertEqual(r1["status"], "added")
-        self.assertEqual(as_dict(r1["entry"])["qty"], 2)
+        self.assertEqual(as_dict(r1["entry"])["qty"], 1)
 
         _, r2, _ = self.run_cli("list", "add", "--item", "latte", "--json")
         self.assertEqual(r2["status"], "already_in_list")
-        self.assertEqual(as_dict(r2["entry"])["qty"], 2)
+        self.assertEqual(as_dict(r2["entry"])["qty"], 1)
 
-        _, r3, _ = self.run_cli("list", "add", "--item", "latte", "--qty", "1", "--increment", "--json")
+        _, r3, _ = self.run_cli("list", "add", "--item", "latte", "--qty", "2", "--increment", "--json")
         self.assertEqual(r3["status"], "incremented")
         self.assertEqual(as_dict(r3["entry"])["qty"], 3)
 
@@ -306,7 +304,7 @@ class ShoppingCLITestCase(unittest.TestCase):
 
     def test_multistore_totals_and_close_keeping_sottilette(self) -> None:
         self.seed_basic_catalog()
-        self.run_cli("list", "add", "--item", "latte", "--json")
+        self.run_cli("list", "add", "--item", "latte", "--qty", "2", "--json")
         self.run_cli("list", "add", "--item", "sottilette", "--json")
         self.run_cli("list", "add", "--item", "carta-igienica", "--json")
         self.run_cli(
@@ -510,8 +508,16 @@ class ShoppingCLITestCase(unittest.TestCase):
         _, nan_err, _ = self.run_cli("catalog", "add", "--name", "Acqua", "--price", "nan", "--json", expect_ok=False)
         self.assertEqual(nan_err["code"], "invalid_number")
 
-        _, inf_err, _ = self.run_cli("catalog", "add", "--name", "Sale", "--qty", "inf", "--json", expect_ok=False)
+        _, inf_err, _ = self.run_cli(
+            "list", "add", "--one-off", "--name", "Sale", "--qty", "inf", "--json", expect_ok=False
+        )
         self.assertEqual(inf_err["code"], "invalid_number")
+
+        code_cat_qty, _, cat_qty_stderr = self.run_cli(
+            "catalog", "add", "--name", "Sale", "--qty", "2", "--json", expect_ok=False
+        )
+        self.assertEqual(code_cat_qty, 2)
+        self.assertIn("unrecognized arguments: --qty", cat_qty_stderr)
 
         _, empty_store, _ = self.run_cli("catalog", "add", "--name", "Pepe", "--store", "   ", "--json", expect_ok=False)
         self.assertEqual(empty_store["code"], "invalid_argument")
@@ -558,6 +564,7 @@ class ShoppingCLITestCase(unittest.TestCase):
 
         md = (self.data_dir / "lista.md").read_text(encoding="utf-8")
         self.assertNotIn("indifferente", md.lower())
+        self.assertIn("(4 rotoli)", md)
         self.assertIn("[Esselunga](https://www.esselungaacasa.it/product?id=99&cat=casa)", md)
         self.assertIn("[Coop Online](https://www.easycoop.com/item?sku=123&qty=1)", md)
 
@@ -603,7 +610,6 @@ class ShoppingCLITestCase(unittest.TestCase):
             "--alias", "caffè",
             "--brand", "Lavazza",
             "--size", "250g",
-            "--qty", "2",
             "--aisle", "Dispensa",
             "--store", "Supermercato",
             "--price", "3,90",
@@ -612,10 +618,23 @@ class ShoppingCLITestCase(unittest.TestCase):
         )
         self.run_cli(
             "catalog", "add",
+            "--name", "Carta igienica",
+            "--id", "carta-igienica-4",
+            "--alias", "carta igienica",
+            "--brand", "indifferente",
+            "--size", "4 rotoli",
+            "--aisle", "Casa & Igiene",
+            "--store", "Supermercato",
+            "--price", "2,49",
+            "--json",
+        )
+        self.run_cli(
+            "catalog", "add",
             "--name", "Frutta di stagione",
             "--id", "frutta",
             "--alias", "frutta",
             "--ask-mode", "always-ask",
+            "--unit", "kg",
             "--aisle", "Ortofrutta",
             "--store", "Mercato",
             "--json",
@@ -630,19 +649,23 @@ class ShoppingCLITestCase(unittest.TestCase):
         by_q = {str(as_dict(r)["query"]): as_dict(r) for r in as_list(lookup_res["results"])}
         self.assertEqual(by_q["caffè"]["status"], "exact")
         self.assertFalse(as_dict(by_q["caffè"]["match"])["in_active_list"])
+        self.assertNotIn("default_qty", as_dict(by_q["caffè"]["match"]))
         self.assertEqual(as_dict(by_q["frutta"]["match"])["ask_mode"], "always-ask")
         self.assertFalse(as_dict(by_q["frutta"]["match"])["in_active_list"])
 
         _, cat_list, _ = self.run_cli("catalog", "list", "--json")
-        self.assertEqual(cat_list["count"], 2)
+        self.assertEqual(cat_list["count"], 3)
         md = str(cat_list["markdown"])
         self.assertIn("# Catalogo prodotti", md)
         self.assertIn("## Supermercato", md)
         self.assertIn("## Mercato", md)
         self.assertIn("**Caffè Qualità Oro 250g** (Lavazza) (`caffe`)", md)
+        self.assertIn("**Carta igienica** (4 rotoli) (`carta-igienica-4`) — ~€2,49/pz", md)
         self.assertIn("~€3,90/pz", md)
         self.assertIn("[Esselunga](https://www.esselungaacasa.it/caffe-lavazza)", md)
+        self.assertIn("unità: kg", md)
         self.assertIn("chiedi sempre", md)
+        self.assertNotIn("qt. abituale", md)
 
         _, cat_chat, _ = self.run_cli("catalog", "list", "--chat", "--json")
         self.assertIn("[Esselunga](<https://www.esselungaacasa.it/caffe-lavazza>)", str(cat_chat["markdown"]))
