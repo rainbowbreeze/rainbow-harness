@@ -1471,6 +1471,15 @@ def run_update_skills(manifest: Manifest, targets: list[Target], dry_run: bool =
     return _run_docker_commands(commands, dry_run=dry_run)
 
 
+def run_update_plugins(manifest: Manifest, targets: list[Target], dry_run: bool = False) -> int:
+    print("=== Updating Hermes plugins ===")
+    commands: list[tuple[str, list[str]]] = [
+        (t.name, [*manifest.docker.command, t.container, *t.cli, "plugins", "update", "-y"])
+        for t in targets
+    ]
+    return _run_docker_commands(commands, dry_run=dry_run)
+
+
 def run_exec_commands(manifest: Manifest, targets: list[Target], dry_run: bool = False) -> int:
     print("=== Executing Hermes commands ===")
     commands: list[tuple[str, list[str]]] = []
@@ -1508,8 +1517,9 @@ def build_parser() -> argparse.ArgumentParser:
             "  Docker maintenance (runs 'docker exec' on running containers):\n"
             "    python3 %(prog)s --exec-commands --target all                           # Run commands for all targets\n"
             "    python3 %(prog)s --update-skills --target all                           # Update skills for all targets\n"
+            "    python3 %(prog)s --update-plugins --target all                          # Update plugins for all targets\n"
             "    python3 %(prog)s --apply-patches --exec-commands --target samantha      # Patches, then commands\n"
-            "    python3 %(prog)s --all --target all                                     # Patches, commands, and skills\n"
+            "    python3 %(prog)s --all --target all                                     # Patches, commands, skills, and plugins\n"
             "    python3 %(prog)s --all --target samantha --dry-run                      # Preview all for one target\n"
             "\n"
             "  Validation mode (manifest checks and Markdown patch linting):\n"
@@ -1520,17 +1530,17 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         usage=(
             "%(prog)s --target TARGET [--manifest PATH] [--apply-patches]\n"
-            "                        [--exec-commands] [--update-skills] [--all]\n"
-            "                        [--dry-run]\n"
+            "                        [--exec-commands] [--update-skills] [--update-plugins]\n"
+            "                        [--all] [--dry-run]\n"
             "       %(prog)s --validate [--manifest PATH] [--target TARGET]\n"
             "       %(prog)s --validate <path> [path ...]"
         ),
         epilog=(
             "An explicit action flag is required (--apply-patches, --exec-commands,\n"
-            "--update-skills, --all, or --validate). Execution actions also require\n"
-            "--target <name[,name...]> or --target all. Combined actions stop after\n"
-            "the first failing stage (patches -> commands -> skills). Positional\n"
-            "paths are only accepted with --validate."
+            "--update-skills, --update-plugins, --all, or --validate). Execution actions\n"
+            "also require --target <name[,name...]> or --target all. Combined actions stop\n"
+            "after the first failing stage (patches -> commands -> skills -> plugins).\n"
+            "Positional paths are only accepted with --validate."
         ),
     )
     parser.add_argument(
@@ -1565,9 +1575,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run 'skills update' via docker exec across targeted containers/profiles.",
     )
     manifest_group.add_argument(
+        "--update-plugins",
+        action="store_true",
+        help="Run 'plugins update -y' via docker exec across targeted containers/profiles.",
+    )
+    manifest_group.add_argument(
         "--all",
         action="store_true",
-        help="Run --apply-patches, --exec-commands, and --update-skills (stops on first failing stage).",
+        help=(
+            "Run --apply-patches, --exec-commands, --update-skills, and --update-plugins "
+            "(stops on first failing stage)."
+        ),
     )
     manifest_group.add_argument(
         "--target",
@@ -1613,12 +1631,14 @@ def main(argv: list[str] | None = None) -> int:
     apply_flag = cast(bool, args.apply_patches)
     commands_flag = cast(bool, args.exec_commands)
     skills_flag = cast(bool, args.update_skills)
+    plugins_flag = cast(bool, args.update_plugins)
     dry_run_flag = cast(bool, args.dry_run)
 
     do_patches = all_flag or apply_flag
     do_commands = all_flag or commands_flag
     do_skills = all_flag or skills_flag
-    has_action_flag = do_patches or do_commands or do_skills
+    do_plugins = all_flag or plugins_flag
+    has_action_flag = do_patches or do_commands or do_skills or do_plugins
 
     if validate_flag:
         if has_action_flag or dry_run_flag:
@@ -1633,7 +1653,7 @@ def main(argv: list[str] | None = None) -> int:
     if not (validate_flag or has_action_flag):
         parser.error(
             "no action specified; pass --apply-patches, --exec-commands, "
-            "--update-skills, --all, or --validate."
+            "--update-skills, --update-plugins, --all, or --validate."
         )
 
     if has_action_flag and target_arg is None:
@@ -1701,6 +1721,10 @@ def main(argv: list[str] | None = None) -> int:
             return rc
     if do_skills:
         rc = run_update_skills(manifest, targets, dry_run=dry_run_flag)
+        if rc != 0:
+            return rc
+    if do_plugins:
+        rc = run_update_plugins(manifest, targets, dry_run=dry_run_flag)
         if rc != 0:
             return rc
 

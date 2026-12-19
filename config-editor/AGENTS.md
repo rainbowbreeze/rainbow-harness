@@ -53,6 +53,7 @@ python3 config_editor.py --apply-patches --target all
 # Run Docker maintenance commands across containers/profiles
 python3 config_editor.py --exec-commands --target all
 python3 config_editor.py --update-skills --target all
+python3 config_editor.py --update-plugins --target all
 python3 config_editor.py --all --target all
 
 # Target exact [targets] key(s) or preview (no implicit profile expansion)
@@ -60,6 +61,7 @@ python3 config_editor.py --apply-patches --target samantha --dry-run
 python3 config_editor.py --apply-patches --target samantha,samantha/librarian
 python3 config_editor.py --target school/prof-socrates --exec-commands --dry-run
 python3 config_editor.py --target school/prof-socrates --update-skills
+python3 config_editor.py --target school/prof-socrates --update-plugins
 ```
 
 ### Runtime Behavior
@@ -67,8 +69,9 @@ python3 config_editor.py --target school/prof-socrates --update-skills
 - **`--apply-patches`** errors if `base_dir` is missing (including under `--dry-run`), and pre-validates all selected targets' patches (existence, parsing, and no duplicate `(filename, edit_id)` per target) before modifying any file. Individual missing target directories are warned and skipped (exit `0`). Missing target files inside an existing target directory are auto-created with the patched block (including empty `BEGIN`/`END` blocks for empty-body patches; existing directories or broken symlinks error). Matching files are always rewritten directly in place to preserve inode, ownership, symlinks, and single-file bind mounts.
 - **`--exec-commands`** runs each selected target's `commands` (`[defaults].commands` followed by `[targets."<name>"].commands`, in order and without deduplication) via `<docker.command> <container> <cli> <args...>`, where `<cli>` is `<default_cli>` for root instances and `<default_cli> -p <profile>` for profiles. Each command string is validated and split with `shlex.split` during manifest loading (no shell is invoked; omit the leading `docker`, `hermes`, and `-p <profile>`). Manifest loading collects and rejects empty commands, empty/whitespace-only first tokens, embedded newlines or NUL bytes, invalid POSIX quoting/escapes, unquoted shell operators/substitutions (`&&`, `||`, `|`, `;`, `<`, `>`, `<<`, `>>`, standalone `&`, `$(`, `` ` ``), and accidental leading `docker`/`default_cli` prefixes.
 - **`--update-skills`** runs `<docker.command> <container> <cli> skills update` across each selected target.
-- **`--target`** is required for all execution actions (`--apply-patches`, `--exec-commands`, `--update-skills`, `--all`, including with `--dry-run`) and optional for `--validate`. Pass exact `[targets]` key(s) (repeatable or comma-separated; no implicit profile expansion and no `hermes-` prefix stripping) or `--target all` for every target (`"all"` is reserved as a `[targets]` key and cannot be combined with specific target names). Omitting `--target` on an execution action or passing empty selectors (e.g., `--target ""`) fails with an error.
-- **Combined actions** (such as `--all`) stop after the first failing stage (`--apply-patches` → `--exec-commands` → `--update-skills`). Within a single Docker stage, commands continue across remaining targets and return non-zero at the end (aborting the stage immediately only on an `OSError` launching the command).
+- **`--update-plugins`** runs `<docker.command> <container> <cli> plugins update -y` across each selected target.
+- **`--target`** is required for all execution actions (`--apply-patches`, `--exec-commands`, `--update-skills`, `--update-plugins`, `--all`, including with `--dry-run`) and optional for `--validate`. Pass exact `[targets]` key(s) (repeatable or comma-separated; no implicit profile expansion and no `hermes-` prefix stripping) or `--target all` for every target (`"all"` is reserved as a `[targets]` key and cannot be combined with specific target names). Omitting `--target` on an execution action or passing empty selectors (e.g., `--target ""`) fails with an error.
+- **Combined actions** (such as `--all`) stop after the first failing stage (`--apply-patches` → `--exec-commands` → `--update-skills` → `--update-plugins`). Within a single Docker stage, commands continue across remaining targets and return non-zero at the end (aborting the stage immediately only on an `OSError` launching the command).
 - **`--validate`** does not require `base_dir` to exist, checks manifest schema and `commands` syntax (via manifest loading, without invoking `hermes` to verify subcommand semantics), reports the count of validated targets, unique patch files, and unique commands, omits the unreferenced-files report when `--target` selects specific target(s) (keeps it when `--target` is omitted or `--target all`), lints any referenced patch files in addition to `patch-*.md` on full-manifest validation, and writes all diagnostics and summaries to `stdout`. CLI, manifest-load, apply, and Docker errors are written to `stderr`.
 
 ## Guidelines for Agents
