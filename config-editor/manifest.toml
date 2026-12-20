@@ -152,7 +152,7 @@ commands = [
   "config set display.tool_progress_command off",
   "config set display.interim_assistant_messages false",
   # whole number >= 0; default: 90
-  "config set sessions.retention_days 30",
+  "config set sessions.retention_days 15",
   # Install necessary packages for STT and TTS
   "pm install --extra stt-whisper",
   "pm install --extra piper",
