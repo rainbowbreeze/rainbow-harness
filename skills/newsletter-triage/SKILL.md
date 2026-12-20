@@ -1,0 +1,110 @@
+---
+name: newsletter-triage
+description: "Reads unread newsletter emails from AgentMail, extracts key takeaways for each discussed topic, and generates a concise triage summary so the user can quickly decide what to read in full. Use this skill when the user or a cronjob ask to triage, summarize, review, or digest recent newsletters."
+version: 1.0.0
+author: Rainbowbreeze
+license: MIT
+metadata:
+  hermes:
+    tags: [newsletter, email, agentmail, triage, summary]
+    category: rainbowskills
+required_environment_variables:
+  - name: AGENTMAIL_API_KEY
+    prompt: What is the AgentMail API key for reading the newsletter inbox?
+    help: API key used by the AgentMail MCP server to access the newsletter mailbox
+    required_for: full functionality
+---
+
+# Newsletter Triage
+
+This skill reads unread newsletter emails from an AgentMail inbox, extracts the key takeaways for every discussed topic, and produces a scannable triage summary (including title, arrival date, and author/sender) so the user can decide at a glance which newsletters are worth reading in full.
+
+## Dependencies
+- Requires the **AgentMail MCP server** configured in the harness (authenticated via `${AGENTMAIL_API_KEY}`) to list, read, and delete emails.
+- If the AgentMail MCP server or its tools are unavailable, stop immediately and report to the user that you cannot access the email mailbox.
+
+## Trigger
+Use this skill when:
+- The user asks to triage, summarize, digest, or review newsletters (e.g., *"riassumi le newsletter"*, *"fammi il triage delle newsletter"*, *"analizza le newsletter"*, *"controlla le newsletter arrivate"*, *"triage my newsletters"*, *"summarize my newsletters"*).
+- A scheduled cron job triggers automated newsletter triage.
+
+## Workflow
+
+1. **Retrieve Unread Newsletters from AgentMail**:
+   - Use the configured **AgentMail MCP server** to read all **unread emails** from AgentMail.
+   - Fetch the **full content/body** of each unread message (do not rely solely on list previews or snippets) along with its metadata (subject, sender, received timestamp).
+   - **Mailbox Access Error**: If the AgentMail MCP server is unavailable or returns an error, stop immediately and reply that you cannot access the email mailbox.
+   - **Empty Inbox**:
+     - If running as a scheduled cron job and there are no unread emails, output exactly `[SILENT]` and nothing else.
+     - If invoked interactively and there are no unread emails, output a concise message **in English** stating that there are no items to read (e.g., `No unread newsletters found.`).
+
+2. **Clean and Filter Content**:
+   - Ignore non-editorial noise: unsubscribe footers, legal disclaimers, email headers/forwarding clutter, social media button bars, referral widgets, tracking pixels, and paid advertisements/sponsors (e.g., sections marked *"Sponsored"*, *"Ad"*, *"In partnership with"*, *"Partner"*).
+   - If a newsletter contains only promotional material or no substantive editorial topics, do not fabricate topics; state clearly in the short summary (**In breve** / **In brief**) that the email is purely promotional or has no editorial content.
+
+3. **Extract Metadata and Key Takeaways by Topic**:
+   - Process **each newsletter separately** and extract:
+     - **Title**: The email subject or primary issue headline (remove noise prefixes such as `Fwd:` or `Re:`).
+     - **Author / Source**: Author name and newsletter/publication name when available (e.g., `Author Name — Newsletter Name`). Use the localized equivalent of `Not available` (e.g., `Non disponibile` in Italian) if neither is present.
+     - **Received Date**: Arrival/sent timestamp in `YYYY-MM-DD HH:MM` format (or `YYYY-MM-DD` if the time is unavailable). Use the localized equivalent of `Not available` (e.g., `Non disponibile` in Italian) if missing from the input.
+   - Identify every distinct editorial **topic** discussed in the newsletter, preserving its logical flow.
+   - For each topic, extract **4 to 6 concrete, high-signal bullet points**:
+     - Capture concrete facts, numbers, announcements, core arguments, or practical takeaways.
+     - Avoid vague meta-descriptions (e.g., write *"The author argues that X cuts costs by 30% via Y"* instead of *"Discusses costs"*).
+   - For roundup/link-aggregator newsletters with many brief links, group items by theme under coherent topics and keep 1 concise bullet per notable item.
+   - When including a useful external URL, always wrap it in angle brackets (e.g., `<https://example.com>`) to suppress chat link previews, and remove obvious tracking query parameters (like `utm_*`) when safe.
+
+4. **Output the Triage Summary (MATCH ORIGINAL LANGUAGE)**:
+   - **Preserve the newsletter's original language**: write every part of a newsletter's summary — including all list field names, headings, missing-value placeholders (`Non disponibile` vs. `Not available`), and bullet points — in the **same language as the source newsletter** (Italian newsletter → Italian list labels and text; English newsletter → English list labels and text). When triaging multiple newsletters in different languages, adapt each block independently to its own language.
+   - **Omit all conversational filler**: do not add introductory greetings, explanations, or closing prompts.
+   - Separate multiple newsletters with a horizontal rule (`---`).
+   - Strictly follow the localized Markdown template matching each newsletter's language (for languages other than Italian or English, translate all field labels and headings naturally into that newsletter's language):
+
+   **Italian newsletter template:**
+```markdown
+### [Titolo della Newsletter]
+- **Autore / Fonte:** [Nome Autore — Nome Newsletter]
+- **Data di arrivo:** [YYYY-MM-DD HH:MM]
+- **In breve:** [1–2 frasi dirette per valutare a colpo d'occhio se leggerla per intero]
+
+#### Argomenti discussi
+- **[Argomento 1]**
+  - [Punto saliente 1]
+  - [Punto saliente 2]
+- **[Argomento 2]**
+  - [Punto saliente 1]
+  - [Punto saliente 2]
+```
+
+   **English newsletter template:**
+```markdown
+### [Newsletter Title]
+- **Author / Source:** [Author Name — Newsletter Name]
+- **Received:** [YYYY-MM-DD HH:MM]
+- **In brief:** [1–2 direct sentences to judge at a glance whether the issue is worth reading in full]
+
+#### Topics Discussed
+- **[Topic 1]**
+  - [Key takeaway 1]
+  - [Key takeaway 2]
+- **[Topic 2]**
+  - [Key takeaway 1]
+  - [Key takeaway 2]
+```
+
+5. **Post-Processing & 30-Day Cleanup**:
+   - **Run only after triage succeeds**: Perform cleanup only after all unread newsletters for the current run have been analyzed and summarized.
+   - **Delete Old Emails (> 30 days)**: Check the AgentMail inbox via the MCP server, identify all emails/threads whose received date is **older than 30 days** from the current date, and delete them.
+   - **Preserve Recent Emails (≤ 30 days)**: Do **not** delete emails received within the last 30 days, and do not delete any email whose received date cannot be reliably determined. Do not apply extra labels or other modifications to recent processed emails unless explicitly requested.
+
+## Cron Execution
+When running as a scheduled job:
+- If no unread newsletters are available to triage in AgentMail, respond with exactly `[SILENT]` and nothing else.
+
+## Pitfalls & Edge Cases
+- **Snippets vs. Full Message Body**: Listing messages via AgentMail often returns only short snippets; always fetch the full email body for every unread message before summarizing.
+- **Safe 30-Day Deletion**: Always compare the email's received timestamp against the current date before deleting, and execute deletion only after the triage summary is complete to prevent data loss on partial failures.
+- **Never Guess Missing Metadata**: If arrival date or author/sender cannot be determined from the email text or metadata, write the localized equivalent of `Not available` (e.g., `Non disponibile` in Italian) rather than inventing a value.
+- **Anti-Spam Link Previews**: Never emit bare URLs or standard `[text](url)` links that trigger bulky chat previews in Discord, Slack, or Telegram. Always wrap URLs in angle brackets (`<https://...>`).
+- **Sponsor Disguised as Content**: Many newsletters format paid placements identically to editorial blocks; check for sponsorship markers before including a section under the topics list.
+- **Empty, Image-Only, or Truncated Emails**: If the email body is empty, consists solely of images without alt text, or is visibly truncated, explicitly report the limitation in the short summary (**In breve** / **In brief**) instead of extrapolating missing content.
