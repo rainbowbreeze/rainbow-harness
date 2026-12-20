@@ -32,7 +32,7 @@ relations:
 stage: Series A
 industry: Developer Tools
 website: "https://example.com"
-updated_at: "YYYY-MM-DD"
+updated_at: "YYYYMMDD"
 ---
 
 # Company Name
@@ -57,5 +57,5 @@ updated_at: "YYYY-MM-DD"
 ---
 
 ## Timeline
-- **YYYY-MM-DD** | [Source Type: Source Name] — Event summary.
+- **YYYYMMDD** | [Source Type: Source Name] — Event summary.
 ```

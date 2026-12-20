@@ -124,7 +124,7 @@ def build_index(wiki_dir: str, *, silent: bool = False) -> dict[str, Any]:
             return
         aliases_map[key] = rel_path
 
-    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d")
     chunks: list[str] = [
         "# Knowledge Base Index\n\n"
         "> Automatically generated via `python3 ${RAINBOW_WIKI_PATH}/.scripts/index.py`.\n"

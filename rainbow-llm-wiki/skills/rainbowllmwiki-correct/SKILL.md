@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-correct
-version: 3.0.0
+version: 4.0.0
 description: Protocol for immediately applying direct user fact corrections, overriding epistemic inferences, and propagating changes across linked wiki pages
 author: Rainbowbreeze
 metadata:
@@ -29,13 +29,13 @@ Direct user corrections take absolute primacy over any previous inference, self-
      ```
 2. **Update Compiled Truth Immediately (Above `---`)**:
    - Replace the inaccurate or outdated statement in YAML frontmatter (if applicable) and in the body above `---` (Executive Summary, `## State`, domain sections, `## Open Threads`).
-   - Update `updated_at` to today's ISO date (`YYYY-MM-DD`).
+   - Update `updated_at` to today's ISO date (`YYYYMMDD`).
    - For subjective or contextual assertions, immediately override the epistemic citation and set confidence to `high`:
-     `— observed: [User Correction, YYYY-MM-DD], confidence: high`
+     `— observed: [User Correction, YYYYMMDD], confidence: high`
 3. **Prepend Immutable Timeline Entry (Below `---`)**:
    - Never delete or edit past Timeline entries.
    - **Prepend** a new entry at the **top** of `## Timeline` documenting what changed:
-     `- **YYYY-MM-DD** | [User Correction] — Corrected <field/fact> from "<old>" to "<new>".`
+     `- **YYYYMMDD** | [User Correction] — Corrected <field/fact> from "<old>" to "<new>".`
 4. **Propagate Across Connected Pages**:
    - Discover directly linked entities that may repeat the outdated fact:
      ```bash
@@ -49,4 +49,4 @@ Direct user corrections take absolute primacy over any previous inference, self-
    python3 ${RAINBOW_WIKI_PATH}/.scripts/lint.py
    ```
    - Append a `CORRECT` entry to `${RAINBOW_WIKI_PATH}/log.md`:
-     `- **YYYY-MM-DD** | \`CORRECT\` | \`<dir>/<slug>.md\` — Applied user correction: <brief description>.`
+     `- **YYYYMMDD** | \`CORRECT\` | \`<dir>/<slug>.md\` — Applied user correction: <brief description>.`

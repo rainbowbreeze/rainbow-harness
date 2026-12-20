@@ -116,7 +116,8 @@ _DIVIDER_LINE_RE = re.compile(r"^[ \t]*---[ \t]*$", re.MULTILINE)
 _TIMELINE_HEADING_RE = re.compile(r"^##\s+Timeline[ \t]*$", re.MULTILINE)
 _OPEN_THREADS_HEADING_RE = re.compile(r"^##\s+Open Threads[ \t]*$", re.MULTILINE)
 _NEXT_H2_RE = re.compile(r"^##\s+", re.MULTILINE)
-_ISO_DATE_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+_COMPACT_DATE_RE = re.compile(r"(\d{4})(\d{2})(\d{2})")
+_LEGACY_ISO_DATE_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 _KEBAB_CASE_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _PHONE_LIKE_RE = re.compile(r"[+\d(][\d\s().-]{6,}")
 _KV_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*:(?:\s+(.*)|\s*)\Z")
@@ -1074,11 +1075,11 @@ def extract_open_threads(body: str) -> list[str]:
     return items
 
 
-def is_valid_iso_date(val: Any) -> bool:
-    """Validates that a string is a real calendar date in YYYY-MM-DD format."""
+def is_valid_compact_date(val: Any) -> bool:
+    """Validates that a string is a real calendar date in compact YYYYMMDD format."""
     if not isinstance(val, str):
         return False
-    match = _ISO_DATE_RE.fullmatch(val)
+    match = _COMPACT_DATE_RE.fullmatch(val)
     if not match:
         return False
     year, month, day = int(match.group(1)), int(match.group(2)), int(match.group(3))
@@ -1087,6 +1088,26 @@ def is_valid_iso_date(val: Any) -> bool:
         return True
     except ValueError:
         return False
+
+
+def is_valid_legacy_iso_date(val: Any) -> bool:
+    """Validates a real calendar date in legacy hyphenated YYYY-MM-DD format (used by migrations)."""
+    if not isinstance(val, str):
+        return False
+    match = _LEGACY_ISO_DATE_RE.fullmatch(val)
+    if not match:
+        return False
+    year, month, day = int(match.group(1)), int(match.group(2)), int(match.group(3))
+    try:
+        datetime.date(year, month, day)
+        return True
+    except ValueError:
+        return False
+
+
+def is_valid_iso_date(val: Any) -> bool:
+    """Validates that a string is a real calendar date in canonical YYYYMMDD format (ISO 8601 basic)."""
+    return is_valid_compact_date(val)
 
 
 def is_kebab_case(val: Any) -> bool:

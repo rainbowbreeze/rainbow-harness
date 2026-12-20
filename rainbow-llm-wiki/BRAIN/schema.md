@@ -33,7 +33,7 @@ Every entity page in this knowledge base is split into two distinct structural l
 ---
 
 ## Timeline
-- **YYYY-MM-DD** | [Source Type: Source Name] — Dated, immutable evidence log.
+- **YYYYMMDD** | [Source Type: Source Name] — Dated, immutable evidence log.
 ```
 
 ### Above the Line: Compiled Truth (Synthesis)
@@ -45,8 +45,8 @@ Every entity page in this knowledge base is split into two distinct structural l
 ### Below the Line: Timeline (Evidence Log)
 - **Immutable**: Never delete or rewrite past timeline entries.
 - **Reverse Chronological (Prepend at Top)**: Always **prepend** new entries at the very top of `## Timeline` so the newest entry appears first.
-- **Mandatory Across All Domains**: Every entity page (including `meetings/`, `writing/`, `sources/`, `inbox/`, and `archive/`) MUST contain a `## Timeline` heading below `---`. Domains with raw attachments (such as `meetings/` transcripts) place them in a separate heading below `## Timeline`.
-- **Format**: `- **YYYY-MM-DD** | [Source Type: Source Description] — Clear description of what happened or what was observed.`
+- **Mandatory Across All Domains**: Every entity page (including `meetings/`, `writing/`, `sources/`, `inbox/`, and `archive/`) MUST contain a `## Timeline` heading below `---`. Domains with raw attachments (such as `meetings/` transcripts moved to `meetings/.raw/YYYY/`) link them in a separate heading below `## Timeline`.
+- **Format**: `- **YYYYMMDD** | [Source Type: Source Description] — Clear description of what happened or what was observed.`
 
 ---
 
@@ -65,7 +65,7 @@ tags: ["tag1", "tag2"]      # categorization tags (use [] if none)
 relations:                  # typed links to other entities (use [] if none)
   - target: "<directory>/<target-slug>"
     type: "<relationship-type>" # e.g., founder, collaborator, investor, parent-project, depends-on
-updated_at: "YYYY-MM-DD"    # valid ISO calendar date of last modification
+updated_at: "YYYYMMDD"    # valid ISO calendar date of last modification
 ---
 ```
 
@@ -113,8 +113,8 @@ Contextual assertions and personality assessments are high-value but prone to ha
 Example format:
 ```markdown
 ## What They Believe
-- Believes distributed teams outperform centralized offices — observed: [Team Sync, 2026-03-12], confidence: high
-- Skeptical of closed LLM API lock-in — self-described: [Blog Post, 2026-01-15], confidence: high
+- Believes distributed teams outperform centralized offices — observed: [Team Sync, 20260312], confidence: high
+- Skeptical of closed LLM API lock-in — self-described: [Blog Post, 20260115], confidence: high
 - Likely seeking Series B lead investor in Q3 — inferred: [Hiring freeze + runway signals], confidence: medium
 ```
 
@@ -155,7 +155,7 @@ emails: ["ada@example.com", "ada.lovelace@analytical.org"]
 phones: ["+44 20 7946 0991"]
 location: "London, UK"
 website: "https://example.com/ada"
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 ```
 
@@ -174,7 +174,7 @@ relations:
 stage: Series A
 industry: Developer Tools
 website: "https://acme.example.com"
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 ```
 
@@ -200,11 +200,11 @@ digital_animator: "people/anna-bianchi"
 contacts:
   - "people/claudio-verdi"
 patti_digitali_pavesi: true
-patti_digitali_subscribed_at: "2024-10-15"
+patti_digitali_subscribed_at: "20241015"
 relations:
   - target: "concepts/patti-digitali-pavesi"
     type: "manifesto-subscriber"
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 ```
 
@@ -220,7 +220,7 @@ tags: [knowledge-base, markdown, ai]
 relations: []
 owner: "people/first-last"
 repo: "https://github.com/org/repo"
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 ```
 
@@ -235,7 +235,7 @@ status: active
 tags: [mental-model, taxonomy, structuring]
 relations: []
 domain: Knowledge Architecture
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 ```
 
@@ -250,15 +250,15 @@ status: draft
 tags: [linter, graph, markdown]
 relations: []
 target_domain: Developer Tools
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 ```
 
-### Meeting (`meetings/YYYY/YYYY-MM-DD-title.md`)
+### Meeting (`meetings/YYYY/YYYYMMDD-title.md`)
 ```yaml
 ---
 type: meeting
-id: 2026-08-13-architecture-review
+id: 20260813-architecture-review
 title: Knowledge Base Architecture Review
 aliases: []
 status: closed
@@ -266,18 +266,18 @@ tags: [architecture, review]
 relations:
   - target: "projects/knowledge-engine"
     type: "review-target"
-date: "2026-08-13"
+date: "20260813"
 participants:
   - "people/first-last"
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 ```
 
-### Event (`events/YYYY/YYYY-MM-DD-event-name.md`)
+### Event (`events/YYYY/YYYYMMDD-event-name.md`)
 ```yaml
 ---
 type: event
-id: 2026-10-12-ai-developer-summit
+id: 20261012-ai-developer-summit
 title: AI Developer Summit 2026
 aliases: ["AI Dev Summit", "#AIDev2026"]
 status: active
@@ -287,11 +287,11 @@ relations:
     type: "organizer"
   - target: "people/speaker-slug"
     type: "speaker"
-start_date: "2026-10-12"
-end_date: "2026-10-14"
+start_date: "20261012"
+end_date: "20261014"
 location: "San Francisco, CA"
 url: "https://example.com/event"
-updated_at: "2026-08-14"
+updated_at: "20260814"
 ---
 ```
 
@@ -309,7 +309,7 @@ company: "companies/acme-corp"
 stage: Series A
 amount: "$15M"
 lead_investor: "people/investor-name"
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 ```
 
@@ -323,24 +323,24 @@ aliases: []
 status: draft
 tags: [essays, architecture, ai-memory]
 relations: []
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 ```
 
-### Source (`sources/source-name-YYYY-MM-DD.md`)
+### Source (`sources/source-name-YYYYMMDD.md`)
 ```yaml
 ---
 type: source
-id: industry-report-2026-08-13
+id: industry-report-20260813
 title: Industry Report 2026
 aliases: []
 status: active
 tags: [source, reference]
 relations: []
 source_type: pdf-extract
-acquired_at: "2026-08-13"
+acquired_at: "20260813"
 origin_url: "https://example.com/report"
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 ```
 
@@ -351,7 +351,7 @@ updated_at: "2026-08-13"
 `${RAINBOW_WIKI_PATH}/log.md` is an **append-only chronological** audit trail of wiki operations (newest entries appended at the bottom). Every entry MUST follow this exact single-line format:
 
 ```markdown
-- **YYYY-MM-DD** | `EVENT_TYPE` | `<target-rel-path-or-.>` — Concise 1-line summary.
+- **YYYYMMDD** | `EVENT_TYPE` | `<target-rel-path-or-.>` — Concise 1-line summary.
 ```
 
 Canonical `EVENT_TYPE` values:
@@ -367,8 +367,8 @@ Canonical `EVENT_TYPE` values:
 
 Example:
 ```markdown
-- **2026-08-15** | `ENRICH` | `people/ada-lovelace.md` — Added contact details and updated beliefs from meeting notes.
-- **2026-08-16** | `MERGE` | `people/ada-lovelace.md` — Merged duplicate `people/a-lovelace.md` into `people/ada-lovelace.md`.
+- **20260815** | `ENRICH` | `people/ada-lovelace.md` — Added contact details and updated beliefs from meeting notes.
+- **20260816** | `MERGE` | `people/ada-lovelace.md` — Merged duplicate `people/a-lovelace.md` into `people/ada-lovelace.md`.
 ```
 
 ---

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T14:00:23.454Z",
+  "generated_at": "2026-12-20T02:05:26.391Z",
   "stats": {
     "nodes": 5,
     "edges": 7,
@@ -35,8 +35,8 @@
       "inDegree": 0,
       "outDegree": 1
     },
-    "events/2026/2026-10-12-ai-developer-summit.md": {
-      "id": "2026-10-12-ai-developer-summit",
+    "events/2026/20261012-ai-developer-summit.md": {
+      "id": "20261012-ai-developer-summit",
       "type": "event",
       "title": "AI Developer Summit 2026 (Test Example)",
       "status": "active",
@@ -101,7 +101,7 @@
       ]
     },
     {
-      "source": "events/2026/2026-10-12-ai-developer-summit.md",
+      "source": "events/2026/20261012-ai-developer-summit.md",
       "target": "companies/analytical-engine-corp.md",
       "relTypes": [
         "sponsor"
@@ -111,7 +111,7 @@
       ]
     },
     {
-      "source": "events/2026/2026-10-12-ai-developer-summit.md",
+      "source": "events/2026/20261012-ai-developer-summit.md",
       "target": "people/ada-lovelace.md",
       "relTypes": [
         "keynote-speaker"
@@ -153,10 +153,10 @@
   ],
   "orphans": [],
   "fileMtimes": {
-    "companies/analytical-engine-corp.md": 1797679359358,
-    "concepts/mece-principle.md": 1797679359439,
-    "events/2026/2026-10-12-ai-developer-summit.md": 1797679764911,
-    "people/ada-lovelace.md": 1797679359317,
-    "projects/open-brain.md": 1797679764947
+    "companies/analytical-engine-corp.md": 1797732321196,
+    "concepts/mece-principle.md": 1797732321199,
+    "events/2026/20261012-ai-developer-summit.md": 1797732321201,
+    "people/ada-lovelace.md": 1797732321194,
+    "projects/open-brain.md": 1797732321198
   }
 }

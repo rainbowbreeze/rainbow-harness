@@ -23,7 +23,7 @@ from lib import (  # noqa: E402
 )
 from resolve_brain import get_wiki_dir  # noqa: E402
 
-TIMELINE_ENTRY_RE = re.compile(r"^-\s+\*\*\d{4}-\d{2}-\d{2}\*\*", re.MULTILINE)
+TIMELINE_ENTRY_RE = re.compile(r"^-\s+\*\*\d{8}\*\*", re.MULTILINE)
 
 
 def run_stats(wiki_dir: str, *, silent: bool = False) -> dict[str, Any]:

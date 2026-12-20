@@ -10,7 +10,7 @@ tags: [knowledge-base, markdown, ai, memory]
 relations:
   - target: "companies/analytical-engine-corp"
     type: "sponsor"
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 
 # Open Brain (Test Example)
@@ -38,4 +38,4 @@ updated_at: "2026-08-13"
 ---
 
 ## Timeline
-- **2026-08-13** | [System Milestone] — Initialized pure local Markdown architecture and test fixtures.
+- **20260813** | [System Milestone] — Initialized pure local Markdown architecture and test fixtures.

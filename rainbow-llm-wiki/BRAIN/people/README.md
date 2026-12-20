@@ -34,7 +34,7 @@ emails: ["first@example.com", "first.last@personal.com"]
 phones: ["+1 555-0199", "+1 555-0100"]
 location: "City, Country"
 website: "https://example.com"
-updated_at: "YYYY-MM-DD"
+updated_at: "YYYYMMDD"
 ---
 
 # First Last
@@ -48,8 +48,8 @@ updated_at: "YYYY-MM-DD"
 - **Key Context:** 2-3 bullets of essential current context
 
 ## What They Believe
-- [Belief statement] — observed: [Meeting/Interaction, YYYY-MM-DD], confidence: high
-- [Belief statement] — self-described: [Interview/Post, YYYY-MM-DD], confidence: high
+- [Belief statement] — observed: [Meeting/Interaction, YYYYMMDD], confidence: high
+- [Belief statement] — self-described: [Interview/Post, YYYYMMDD], confidence: high
 
 ## What They're Building
 - Summary of current projects and product focus.
@@ -81,5 +81,5 @@ updated_at: "YYYY-MM-DD"
 ---
 
 ## Timeline
-- **YYYY-MM-DD** | [Source Type: Source Name] — Event summary.
+- **YYYYMMDD** | [Source Type: Source Name] — Event summary.
 ```

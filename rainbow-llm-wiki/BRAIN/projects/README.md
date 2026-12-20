@@ -27,7 +27,7 @@ tags: [tag1, tag2]
 relations: [] # owner is extracted automatically from the `owner` field below
 owner: "people/owner-slug"
 repo: "https://github.com/org/repo"
-updated_at: "YYYY-MM-DD"
+updated_at: "YYYYMMDD"
 ---
 
 # Project Title
@@ -52,5 +52,5 @@ updated_at: "YYYY-MM-DD"
 ---
 
 ## Timeline
-- **YYYY-MM-DD** | [Commit/Release: vX.Y] — Milestone reached.
+- **YYYYMMDD** | [Commit/Release: vX.Y] — Milestone reached.
 ```

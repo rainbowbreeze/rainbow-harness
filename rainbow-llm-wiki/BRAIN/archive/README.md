@@ -26,7 +26,7 @@ aliases: []
 status: archived # active | draft | in-progress | on-hold | closed | archived
 tags: [archived]
 relations: []
-updated_at: "YYYY-MM-DD"
+updated_at: "YYYYMMDD"
 ---
 
 # Retired Entity Title
@@ -40,5 +40,5 @@ updated_at: "YYYY-MM-DD"
 ---
 
 ## Timeline
-- **YYYY-MM-DD** | [Archive] — Moved to `archive/` with `status: archived`.
+- **YYYYMMDD** | [Archive] — Moved to `archive/` with `status: archived`.
 ```

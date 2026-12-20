@@ -44,6 +44,7 @@ DATE_FIELDS: tuple[str, ...] = (
     "date",
     "start_date",
     "end_date",
+    "acquired_at",
     "patti_digitali_subscribed_at",
 )
 ARRAY_BASE_FIELDS: frozenset[str] = frozenset({"aliases", "tags", "relations"})
@@ -56,7 +57,8 @@ VALID_STATUS_LIST: tuple[str, ...] = (
     "archived",
 )
 _YEAR_PARTITION_PATH_RE = re.compile(r"^(\d{4})/[^/]+\.md\Z")
-_FILENAME_YEAR_RE = re.compile(r"^(\d{4})-")
+_YEAR_DIR_RE = re.compile(r"^\d{4}\Z")
+_FILENAME_YEAR_RE = re.compile(r"^(\d{4})(?:\d{4})?-")
 
 
 def run_lint(wiki_dir: str, *, silent: bool = False) -> dict[str, Any]:
@@ -143,6 +145,7 @@ def run_lint(wiki_dir: str, *, silent: bool = False) -> dict[str, Any]:
         is_archived = dir_name == "archive"
         expected_type = CANONICAL_DIR_TYPES.get(dir_name)
         domain_ids: set[str] = set()
+        domain_ids_by_year: dict[str, set[str]] = {}
 
         for file_path in files:
             entity_count += 1
@@ -197,6 +200,7 @@ def run_lint(wiki_dir: str, *, silent: bool = False) -> dict[str, Any]:
                 )
 
             # 6b. Enforce YYYY/ year-partitioning for chronological domains (meetings/, events/)
+            entity_folder_year: str | None = None
             if dir_name in YEAR_PARTITIONED_DIRS:
                 rel_in_domain = to_posix_relpath(dir_path, file_path)
                 year_match = _YEAR_PARTITION_PATH_RE.match(rel_in_domain)
@@ -209,6 +213,7 @@ def run_lint(wiki_dir: str, *, silent: bool = False) -> dict[str, Any]:
                     )
                 else:
                     folder_year = year_match.group(1)
+                    entity_folder_year = folder_year
                     primary_date = (
                         frontmatter.get("date")
                         if dir_name == "meetings"
@@ -236,6 +241,8 @@ def run_lint(wiki_dir: str, *, silent: bool = False) -> dict[str, Any]:
             if raw_id is not None and yaml_value_to_str(raw_id).strip() != "":
                 id_str = yaml_value_to_str(raw_id).strip()
                 domain_ids.add(id_str)
+                if entity_folder_year:
+                    domain_ids_by_year.setdefault(entity_folder_year, set()).add(id_str)
                 if not is_kebab_case(id_str):
                     errors.append(
                         f'[{rel_path}] ID "{id_str}" must be lowercase kebab-case '
@@ -254,7 +261,7 @@ def run_lint(wiki_dir: str, *, silent: bool = False) -> dict[str, Any]:
                     if not is_valid_iso_date(date_str):
                         errors.append(
                             f'[{rel_path}] Field "{date_field}" ("{date_str}") '
-                            "is not a valid YYYY-MM-DD calendar date."
+                            "is not a valid YYYYMMDD calendar date."
                         )
 
             start_date_raw = frontmatter.get("start_date")
@@ -478,24 +485,76 @@ def run_lint(wiki_dir: str, *, silent: bool = False) -> dict[str, Any]:
                     else:
                         errors.append(msg)
 
-        # 14. Check for orphaned .raw/ sidecars in domains that have a .raw directory
+        # 14. Check for orphaned or mispartitioned .raw/ sidecars
         raw_dir = os.path.join(dir_path, ".raw")
         if os.path.isdir(raw_dir):
-            with os.scandir(raw_dir) as raw_entries:
-                for raw_entry in raw_entries:
-                    if not raw_entry.is_file(follow_symlinks=False) or raw_entry.name.startswith("."):
-                        continue
-                    matches_entity = any(
-                        raw_entry.name == eid
-                        or raw_entry.name.startswith(f"{eid}-")
-                        or raw_entry.name.startswith(f"{eid}.")
-                        for eid in domain_ids
-                    )
-                    if not matches_entity:
-                        warnings.append(
-                            f"[{dir_name}/.raw/{raw_entry.name}] Orphaned raw sidecar "
-                            f"with no matching entity slug in {dir_name}/."
+            if dir_name in YEAR_PARTITIONED_DIRS:
+                with os.scandir(raw_dir) as raw_entries:
+                    for raw_entry in raw_entries:
+                        if raw_entry.name.startswith("."):
+                            continue
+                        if raw_entry.is_file(follow_symlinks=False):
+                            errors.append(
+                                f'[{dir_name}/.raw/{raw_entry.name}] Raw sidecar in chronological '
+                                f'domain "{dir_name}/" must be placed inside "{dir_name}/.raw/YYYY/".'
+                            )
+                        elif raw_entry.is_dir(follow_symlinks=False):
+                            if not _YEAR_DIR_RE.fullmatch(raw_entry.name):
+                                errors.append(
+                                    f'[{dir_name}/.raw/{raw_entry.name}/] Unexpected subdirectory '
+                                    f'inside "{dir_name}/.raw/" (expected YYYY/ year folder).'
+                                )
+                                continue
+                            raw_year = raw_entry.name
+                            year_ids = domain_ids_by_year.get(raw_year, set())
+                            with os.scandir(raw_entry.path) as year_entries:
+                                for f_entry in year_entries:
+                                    if (
+                                        not f_entry.is_file(follow_symlinks=False)
+                                        or f_entry.name.startswith(".")
+                                    ):
+                                        continue
+                                    matches_year_entity = any(
+                                        f_entry.name == eid
+                                        or f_entry.name.startswith(f"{eid}-")
+                                        or f_entry.name.startswith(f"{eid}.")
+                                        for eid in year_ids
+                                    )
+                                    if not matches_year_entity:
+                                        matches_other_year = any(
+                                            f_entry.name == eid
+                                            or f_entry.name.startswith(f"{eid}-")
+                                            or f_entry.name.startswith(f"{eid}.")
+                                            for eid in domain_ids
+                                        )
+                                        if matches_other_year:
+                                            warnings.append(
+                                                f"[{dir_name}/.raw/{raw_year}/{f_entry.name}] Raw sidecar "
+                                                f'year "{raw_year}" does not match entity year folder '
+                                                f"in {dir_name}/."
+                                            )
+                                        else:
+                                            warnings.append(
+                                                f"[{dir_name}/.raw/{raw_year}/{f_entry.name}] Orphaned raw "
+                                                f"sidecar with no matching entity slug in "
+                                                f"{dir_name}/{raw_year}/."
+                                            )
+            else:
+                with os.scandir(raw_dir) as raw_entries:
+                    for raw_entry in raw_entries:
+                        if not raw_entry.is_file(follow_symlinks=False) or raw_entry.name.startswith("."):
+                            continue
+                        matches_entity = any(
+                            raw_entry.name == eid
+                            or raw_entry.name.startswith(f"{eid}-")
+                            or raw_entry.name.startswith(f"{eid}.")
+                            for eid in domain_ids
                         )
+                        if not matches_entity:
+                            warnings.append(
+                                f"[{dir_name}/.raw/{raw_entry.name}] Orphaned raw sidecar "
+                                f"with no matching entity slug in {dir_name}/."
+                            )
 
     log(f"Scanned {entity_count} entity file(s) across {len(entity_dirs)} domain(s).")
 

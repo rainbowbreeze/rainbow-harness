@@ -52,15 +52,17 @@ def create_clean_wiki() -> str:
         fh.write(
             json.dumps(
                 {
-                    "version": "3.0.0",
+                    "version": "4.0.0",
                     "installed_at": "2026-08-15T00:00:00.000Z",
                     "upstream": "rainbowbreeze/rainbow-harness",
                     "ref": "main",
                     "update_channel": "main",
-                    "schema_version": "3.0.0",
+                    "schema_version": "4.0.0",
                     "applied_migrations": [
                         "2.0.0-schema-hardening",
                         "2.0.0-year-partition-meetings-events",
+                        "4.0.0-compact-dates-yyyymmdd",
+                        "4.0.0-meetings-raw-year-partition",
                     ],
                 },
                 indent=2,
@@ -134,7 +136,7 @@ company: Istituto Comprensivo Corso Cavour
 emails: ["mario.rossi@scuola.it", "m.rossi@personal.it"]
 phones: ["+39 333 123 4567"]
 location: "Pavia, Italy"
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Mario Rossi
@@ -151,7 +153,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Meeting] — Discussed Patti Digitali roadmap.
+- **20260815** | [Meeting] — Discussed Patti Digitali roadmap.
 """,
             )
 
@@ -169,7 +171,7 @@ relations: []
 role: Animatore Digitale
 emails: ["anna.bianchi@scuola.it"]
 phones: ["+39 340-987-6543"]
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Anna Bianchi
@@ -179,7 +181,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Email] — Shared school onboarding checklist.
+- **20260815** | [Email] — Shared school onboarding checklist.
 """,
             )
 
@@ -199,7 +201,7 @@ relations:
 stage: Seed
 industry: Education Technology
 website: "https://edutech.example.com"
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # EduTech Lab
@@ -209,7 +211,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Research] — Logged company profile.
+- **20260815** | [Research] — Logged company profile.
 """,
             )
 
@@ -225,7 +227,7 @@ status: active
 tags: [digital-wellbeing, pavia, manifesto]
 relations: []
 domain: Digital Citizenship
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Patti Digitali Pavesi
@@ -235,7 +237,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Origin] — Documented framework.
+- **20260815** | [Origin] — Documented framework.
 """,
             )
 
@@ -259,11 +261,11 @@ principal: "people/mario-rossi"
 digital_animator: "people/anna-bianchi"
 contacts: []
 patti_digitali_pavesi: true
-patti_digitali_subscribed_at: "2025-10-15"
+patti_digitali_subscribed_at: "20251015"
 relations:
   - target: "concepts/patti-digitali-pavesi"
     type: "manifesto-subscriber"
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Istituto Comprensivo Corso Cavour
@@ -277,7 +279,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Sync] — Verified leadership roster.
+- **20260815** | [Sync] — Verified leadership roster.
 """,
             )
 
@@ -296,7 +298,7 @@ relations:
     type: "pilot-school"
 owner: "people/anna-bianchi"
 repo: "https://github.com/example/digital-handbook"
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Digital Handbook
@@ -309,7 +311,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Milestone] — Drafted table of contents.
+- **20260815** | [Milestone] — Drafted table of contents.
 """,
             )
 
@@ -328,7 +330,7 @@ company: "companies/edutech-lab"
 stage: Seed
 amount: "$2M"
 lead_investor: "people/mario-rossi"
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # EduTech Lab Seed 2026
@@ -338,16 +340,16 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Close] — Closed seed financing.
+- **20260815** | [Close] — Closed seed financing.
 """,
             )
 
             write_entity(
                 directory,
-                "meetings/2026/2026-08-15-pavia-kickoff.md",
+                "meetings/2026/20260815-pavia-kickoff.md",
                 """---
 type: meeting
-id: 2026-08-15-pavia-kickoff
+id: 20260815-pavia-kickoff
 title: Pavia Autumn Kickoff
 aliases: []
 status: closed
@@ -355,11 +357,11 @@ tags: [pavia, kickoff]
 relations:
   - target: "projects/digital-handbook"
     type: "review-target"
-date: "2026-08-15"
+date: "20260815"
 participants:
   - "people/mario-rossi"
   - "people/anna-bianchi"
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Pavia Autumn Kickoff
@@ -373,7 +375,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Meeting] — Kickoff call completed.
+- **20260815** | [Meeting] — Kickoff call completed.
 
 ## Full Transcript / Raw Notes
 Transcript-only phrase: espresso-machine-calibration-99.
@@ -382,10 +384,10 @@ Transcript-only phrase: espresso-machine-calibration-99.
 
             write_entity(
                 directory,
-                "events/2026/2026-10-20-pavia-digital-day.md",
+                "events/2026/20261020-pavia-digital-day.md",
                 """---
 type: event
-id: 2026-10-20-pavia-digital-day
+id: 20261020-pavia-digital-day
 title: Pavia Digital Day 2026
 aliases: ["#PaviaDigital2026"]
 status: active
@@ -395,10 +397,10 @@ relations:
     type: "host"
   - target: "people/mario-rossi"
     type: "speaker"
-start_date: "2026-10-20"
-end_date: "2026-10-20"
+start_date: "20261020"
+end_date: "20261020"
 location: "Pavia, Italy"
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Pavia Digital Day 2026
@@ -411,7 +413,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Planning] — Announced event date.
+- **20260815** | [Planning] — Announced event date.
 """,
             )
 
@@ -428,7 +430,7 @@ tags: [essays, digital-wellbeing]
 relations:
   - target: "concepts/patti-digitali-pavesi"
     type: "explores"
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Why Digital Pacts Work
@@ -441,16 +443,16 @@ When families coordinate together, peer pressure drops sharply.
 ---
 
 ## Timeline
-- **2026-08-15** | [Draft] — First draft started.
+- **20260815** | [Draft] — First draft started.
 """,
             )
 
             write_entity(
                 directory,
-                "sources/miur-school-registry-2026-08-15.md",
+                "sources/miur-school-registry-20260815.md",
                 """---
 type: source
-id: miur-school-registry-2026-08-15
+id: miur-school-registry-20260815
 title: MIUR School Registry 2026
 aliases: []
 status: active
@@ -459,8 +461,8 @@ relations:
   - target: "schools/ic-corso-cavour-pavia"
     type: "reference-for"
 source_type: csv-import
-acquired_at: "2026-08-15"
-updated_at: "2026-08-15"
+acquired_at: "20260815"
+updated_at: "20260815"
 ---
 
 # MIUR School Registry 2026
@@ -470,7 +472,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Import] — Saved registry extract.
+- **20260815** | [Import] — Saved registry extract.
 """,
             )
 
@@ -485,9 +487,9 @@ aliases: ["Municipality of Pavia"]
 status: active
 tags: [pavia, public-sector]
 relations:
-  - target: "events/2026/2026-10-20-pavia-digital-day"
+  - target: "events/2026/20261020-pavia-digital-day"
     type: "patron"
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Comune di Pavia
@@ -497,7 +499,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Agreement] — Confirmed civic patronage.
+- **20260815** | [Agreement] — Confirmed civic patronage.
 """,
             )
 
@@ -532,7 +534,7 @@ updated_at: "2026-08-15"
                 ["lead-investor", "participant", "principal", "speaker"],
             )
 
-            meeting_truth = run_query(directory, {"truth": "2026-08-15-pavia-kickoff"})
+            meeting_truth = run_query(directory, {"truth": "20260815-pavia-kickoff"})
             self.assertTrue(meeting_truth["found"])
             self.assertIn("Aligned school calendar", meeting_truth["compiledTruth"])
             self.assertNotIn(
@@ -591,7 +593,7 @@ relations:
 role: Engineer
 emails: ["luca@alpha.example.com"]
 phones: ["+39 331 000 1111"]
-updated_at: "2026-08-10"
+updated_at: "20260810"
 ---
 
 # Luca Verdi
@@ -607,7 +609,7 @@ updated_at: "2026-08-10"
 ---
 
 ## Timeline
-- **2026-08-10** | [Initial Capture] — Created basic profile.
+- **20260810** | [Initial Capture] — Created basic profile.
 """,
             )
             write_entity(
@@ -623,7 +625,7 @@ tags: [ai]
 relations: []
 stage: Seed
 industry: AI Tooling
-updated_at: "2026-08-10"
+updated_at: "20260810"
 ---
 
 # Alpha Labs
@@ -633,7 +635,7 @@ updated_at: "2026-08-10"
 ---
 
 ## Timeline
-- **2026-08-10** | [Init] — Created.
+- **20260810** | [Init] — Created.
 """,
             )
 
@@ -663,7 +665,7 @@ relations:
 role: Co-Founder & CTO
 emails: ["luca@alpha.example.com", "luca.verdi@personal.example.com"]
 phones: ["+39 331 000 1111", "+39 331 222 3333"]
-updated_at: "2026-08-18"
+updated_at: "20260818"
 ---
 
 # Luca Verdi
@@ -671,15 +673,15 @@ updated_at: "2026-08-18"
 > Co-Founder & CTO of Alpha Labs.
 
 ## State
-- **Role:** Co-Founder & CTO — observed: [User Correction, 2026-08-18], confidence: high
+- **Role:** Co-Founder & CTO — observed: [User Correction, 20260818], confidence: high
 
 ## Open Threads
 
 ---
 
 ## Timeline
-- **2026-08-18** | [User Correction] — Corrected role from "Engineer" to "Co-Founder & CTO" and added secondary contact details.
-- **2026-08-10** | [Initial Capture] — Created basic profile.
+- **20260818** | [User Correction] — Corrected role from "Engineer" to "Co-Founder & CTO" and added secondary contact details.
+- **20260810** | [Initial Capture] — Created basic profile.
 """,
             )
             os.utime(person_path, (prev_mtime + 5, prev_mtime + 5))
@@ -732,7 +734,7 @@ aliases: []
 status: active
 tags: [builders]
 relations: []
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Elena Neri
@@ -742,7 +744,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Init] — Created.
+- **20260815** | [Init] — Created.
 """,
             )
 
@@ -757,7 +759,7 @@ aliases: []
 status: draft
 tags: [inbox]
 relations: []
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # AI Tutor Capture
@@ -767,7 +769,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Quick Capture] — Captured note.
+- **20260815** | [Quick Capture] — Captured note.
 """,
             )
             lint_with_inbox = run_lint(directory, silent=True)
@@ -790,7 +792,7 @@ status: draft
 tags: [education, ai]
 relations: []
 target_domain: EdTech
-updated_at: "2026-08-16"
+updated_at: "20260816"
 ---
 
 # AI Tutor
@@ -800,15 +802,15 @@ updated_at: "2026-08-16"
 ---
 
 ## Timeline
-- **2026-08-16** | [Triage] — Moved from inbox/ to ideas/.
+- **20260816** | [Triage] — Moved from inbox/ to ideas/.
 """,
             )
             meeting_path = write_entity(
                 directory,
-                "meetings/2026/2026-08-16-idea-review.md",
+                "meetings/2026/20260816-idea-review.md",
                 """---
 type: meeting
-id: 2026-08-16-idea-review
+id: 20260816-idea-review
 title: Idea Review
 aliases: []
 status: closed
@@ -816,10 +818,10 @@ tags: [review]
 relations:
   - target: "ideas/ai-tutor"
     type: "discussed"
-date: "2026-08-16"
+date: "20260816"
 participants:
   - "people/elena-neri"
-updated_at: "2026-08-16"
+updated_at: "20260816"
 ---
 
 # Idea Review
@@ -829,7 +831,7 @@ updated_at: "2026-08-16"
 ---
 
 ## Timeline
-- **2026-08-16** | [Meeting] — Discussed AI Tutor.
+- **20260816** | [Meeting] — Discussed AI Tutor.
 """,
             )
             self.assertEqual(run_lint(directory, silent=True)["errors"], [])
@@ -848,7 +850,7 @@ status: in-progress
 tags: [education, ai]
 relations: []
 owner: "people/elena-neri"
-updated_at: "2026-08-17"
+updated_at: "20260817"
 ---
 
 # AI Tutor
@@ -858,8 +860,8 @@ updated_at: "2026-08-17"
 ---
 
 ## Timeline
-- **2026-08-17** | [Graduation] — Graduated from ideas/ai-tutor.md to projects/ai-tutor.md.
-- **2026-08-16** | [Triage] — Moved from inbox/ to ideas/.
+- **20260817** | [Graduation] — Graduated from ideas/ai-tutor.md to projects/ai-tutor.md.
+- **20260816** | [Triage] — Moved from inbox/ to ideas/.
 """,
             )
             with open(meeting_path, "r", encoding="utf-8") as fh:
@@ -885,7 +887,7 @@ updated_at: "2026-08-17"
             self.assertEqual(len(backlinks["backlinks"]), 1)
             self.assertEqual(
                 backlinks["backlinks"][0]["source"],
-                "meetings/2026/2026-08-16-idea-review.md",
+                "meetings/2026/20260816-idea-review.md",
             )
         finally:
             shutil.rmtree(directory, ignore_errors=True)
@@ -906,7 +908,7 @@ tags: [education]
 relations: []
 emails: ["giulia.conti@scuola.it"]
 phones: ["+39 320 111 2222"]
-updated_at: "2026-08-10"
+updated_at: "20260810"
 ---
 
 # Giulia Conti
@@ -916,7 +918,7 @@ updated_at: "2026-08-10"
 ---
 
 ## Timeline
-- **2026-08-10** | [Init] — Initial profile.
+- **20260810** | [Init] — Initial profile.
 """,
             )
             dup_path = write_entity(
@@ -932,7 +934,7 @@ tags: [pavia]
 relations: []
 emails: ["g.conti@personal.it"]
 phones: ["+39 320 999 8888"]
-updated_at: "2026-08-12"
+updated_at: "20260812"
 ---
 
 # G. Conti
@@ -942,7 +944,7 @@ updated_at: "2026-08-12"
 ---
 
 ## Timeline
-- **2026-08-12** | [Card] — Scanned business card.
+- **20260812** | [Card] — Scanned business card.
 """,
             )
             old_raw = os.path.join(directory, "people", ".raw", "g-conti-vcard.json")
@@ -962,7 +964,7 @@ tags: [school]
 city: "Pavia"
 principal: "people/g-conti"
 relations: []
-updated_at: "2026-08-12"
+updated_at: "20260812"
 ---
 
 # Liceo Tosi Pavia
@@ -972,24 +974,24 @@ updated_at: "2026-08-12"
 ---
 
 ## Timeline
-- **2026-08-12** | [Init] — Added school.
+- **20260812** | [Init] — Added school.
 """,
             )
             meeting_path = write_entity(
                 directory,
-                "meetings/2026/2026-08-12-school-visit.md",
+                "meetings/2026/20260812-school-visit.md",
                 """---
 type: meeting
-id: 2026-08-12-school-visit
+id: 20260812-school-visit
 title: School Visit
 aliases: []
 status: closed
 tags: [visit]
 relations: []
-date: "2026-08-12"
+date: "20260812"
 participants:
   - "people/g-conti"
-updated_at: "2026-08-12"
+updated_at: "20260812"
 ---
 
 # School Visit
@@ -999,7 +1001,7 @@ updated_at: "2026-08-12"
 ---
 
 ## Timeline
-- **2026-08-12** | [Meeting] — Visited school.
+- **20260812** | [Meeting] — Visited school.
 """,
             )
 
@@ -1016,7 +1018,7 @@ tags: [education, pavia]
 relations: []
 emails: ["giulia.conti@scuola.it", "g.conti@personal.it"]
 phones: ["+39 320 111 2222", "+39 320 999 8888"]
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Giulia Conti
@@ -1026,9 +1028,9 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Dedup Merge] — Merged duplicate `people/g-conti.md` into this canonical page.
-- **2026-08-12** | [Card] — Scanned business card.
-- **2026-08-10** | [Init] — Initial profile.
+- **20260815** | [Dedup Merge] — Merged duplicate `people/g-conti.md` into this canonical page.
+- **20260812** | [Card] — Scanned business card.
+- **20260810** | [Init] — Initial profile.
 """,
             )
             os.rename(
@@ -1058,7 +1060,7 @@ aliases: []
 status: archived
 tags: [archived]
 relations: []
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # G. Conti
@@ -1068,8 +1070,8 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Archive] — Absorbed into `people/giulia-conti.md`.
-- **2026-08-12** | [Card] — Scanned business card.
+- **20260815** | [Archive] — Absorbed into `people/giulia-conti.md`.
+- **20260812** | [Card] — Scanned business card.
 """,
             )
 
@@ -1109,9 +1111,9 @@ updated_at: "2026-08-15"
                     f'---\ntype: company\nid: org-{c}\ntitle: Organization {c}\n'
                     f'aliases: ["Org {c}"]\nstatus: active\ntags: [org, cohort-{c % 3}]\n'
                     f'relations: []\nstage: Series A\nindustry: Software\n'
-                    f'updated_at: "2026-08-15"\n---\n# Organization {c}\n\n'
+                    f'updated_at: "20260815"\n---\n# Organization {c}\n\n'
                     f'> Software company number {c}.\n\n---\n\n## Timeline\n'
-                    '- **2026-08-15** | [Init] — Created.\n',
+                    '- **20260815** | [Init] — Created.\n',
                 )
             for p in range(1, 51):
                 org_id = ((p - 1) % 10) + 1
@@ -1128,10 +1130,10 @@ updated_at: "2026-08-15"
                     f'tags: [team, cohort-{org_id % 3}]\nrelations:\n'
                     f'  - target: "companies/org-{org_id}"\n    type: "member"\n'
                     f'emails: ["person{p}@org{org_id}.example.com"]\n'
-                    f'phones: ["+1 555 {1000 + p}"]\nupdated_at: "2026-08-15"\n---\n'
+                    f'phones: ["+1 555 {1000 + p}"]\nupdated_at: "20260815"\n---\n'
                     f'# Person {p}\n\n> Member of Organization {org_id}.\n\n'
                     f'{threads_block}---\n\n## Timeline\n'
-                    '- **2026-08-15** | [Init] — Onboarded.\n',
+                    '- **20260815** | [Init] — Onboarded.\n',
                 )
             for pr in range(1, 21):
                 owner_id = ((pr - 1) % 50) + 1
@@ -1140,9 +1142,9 @@ updated_at: "2026-08-15"
                     f"projects/proj-{pr}.md",
                     f'---\ntype: project\nid: proj-{pr}\ntitle: Project {pr}\n'
                     'aliases: []\nstatus: in-progress\ntags: [build]\nrelations: []\n'
-                    f'owner: "people/person-{owner_id}"\nupdated_at: "2026-08-15"\n---\n'
+                    f'owner: "people/person-{owner_id}"\nupdated_at: "20260815"\n---\n'
                     f'# Project {pr}\n\n> Active build {pr}.\n\n---\n\n## Timeline\n'
-                    '- **2026-08-15** | [Init] — Started.\n',
+                    '- **20260815** | [Init] — Started.\n',
                 )
             for m in range(1, 41):
                 year = "2025" if m <= 15 else "2026"
@@ -1151,15 +1153,15 @@ updated_at: "2026-08-15"
                 p2 = (m % 50) + 1
                 write_entity(
                     directory,
-                    f"meetings/{year}/{year}-06-{day}-sync-{m}.md",
-                    f'---\ntype: meeting\nid: {year}-06-{day}-sync-{m}\n'
+                    f"meetings/{year}/{year}06{day}-sync-{m}.md",
+                    f'---\ntype: meeting\nid: {year}06{day}-sync-{m}\n'
                     f'title: Sync {m}\naliases: []\nstatus: closed\ntags: [sync]\n'
-                    f'relations: []\ndate: "{year}-06-{day}"\nparticipants:\n'
+                    f'relations: []\ndate: "{year}06{day}"\nparticipants:\n'
                     f'  - "people/person-{p1}"\n  - "people/person-{p2}"\n'
-                    f'updated_at: "{year}-06-{day}"\n---\n# Sync {m}\n\n'
+                    f'updated_at: "{year}06{day}"\n---\n# Sync {m}\n\n'
                     f'> Sync notes {m} covering scalability milestone.\n\n'
                     f'## Attendees\n- [Person {p1}](../../people/person-{p1}.md)\n\n---\n\n'
-                    f'## Timeline\n- **{year}-06-{day}** | [Meeting] — Completed sync {m}.\n\n'
+                    f'## Timeline\n- **{year}06{day}** | [Meeting] — Completed sync {m}.\n\n'
                     f'## Full Transcript / Raw Notes\nRaw transcript noise token-{m}.\n',
                 )
             for e in range(1, 21):
@@ -1168,15 +1170,15 @@ updated_at: "2026-08-15"
                 org_id = ((e - 1) % 10) + 1
                 write_entity(
                     directory,
-                    f"events/{year}/{year}-09-{day}-conf-{e}.md",
-                    f'---\ntype: event\nid: {year}-09-{day}-conf-{e}\n'
+                    f"events/{year}/{year}09{day}-conf-{e}.md",
+                    f'---\ntype: event\nid: {year}09{day}-conf-{e}\n'
                     f'title: Conference {e}\naliases: []\nstatus: active\n'
                     'tags: [conference]\nrelations:\n'
                     f'  - target: "companies/org-{org_id}"\n    type: "sponsor"\n'
-                    f'start_date: "{year}-09-{day}"\nend_date: "{year}-09-{day}"\n'
-                    f'updated_at: "{year}-09-{day}"\n---\n# Conference {e}\n\n'
+                    f'start_date: "{year}09{day}"\nend_date: "{year}09{day}"\n'
+                    f'updated_at: "{year}09{day}"\n---\n# Conference {e}\n\n'
                     f'> Industry gathering {e}.\n\n---\n\n## Timeline\n'
-                    f'- **{year}-09-{day}** | [Event] — Logged.\n',
+                    f'- **{year}09{day}** | [Event] — Logged.\n',
                 )
             for k in range(1, 11):
                 write_entity(
@@ -1185,9 +1187,9 @@ updated_at: "2026-08-15"
                     f'---\ntype: concept\nid: concept-{k}\ntitle: Concept {k}\n'
                     'aliases: []\nstatus: active\ntags: [framework]\nrelations:\n'
                     f'  - target: "projects/proj-{k}"\n    type: "applied-in"\n'
-                    f'domain: Architecture\nupdated_at: "2026-08-15"\n---\n'
+                    f'domain: Architecture\nupdated_at: "20260815"\n---\n'
                     f'# Concept {k}\n\n> Mental model {k}.\n\n---\n\n## Timeline\n'
-                    '- **2026-08-15** | [Init] — Documented.\n',
+                    '- **20260815** | [Init] — Documented.\n',
                 )
 
             lint_cli = run_cli("lint.py", [], directory)
@@ -1253,12 +1255,12 @@ updated_at: "2026-08-15"
 
             write_entity(
                 directory,
-                "meetings/2026/2026-08-20-broken.md",
-                '---\ntype: meeting\nid: 2026-08-20-broken\ntitle: Broken Depth\n'
+                "meetings/2026/20260820-broken.md",
+                '---\ntype: meeting\nid: 20260820-broken\ntitle: Broken Depth\n'
                 'aliases: []\nstatus: closed\ntags: []\nrelations: []\n'
-                'date: "2026-08-20"\nupdated_at: "2026-08-20"\n---\n'
+                'date: "20260820"\nupdated_at: "20260820"\n---\n'
                 'Wrong depth [Person 1](../people/person-1.md)\n---\n'
-                '## Timeline\n- **2026-08-20** | [Init] — Created.\n',
+                '## Timeline\n- **20260820** | [Init] — Created.\n',
             )
             broken_lint = run_cli("lint.py", [], directory)
             self.assertEqual(broken_lint.returncode, 1)

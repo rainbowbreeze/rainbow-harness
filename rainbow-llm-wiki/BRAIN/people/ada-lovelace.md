@@ -14,7 +14,7 @@ tags: [computing, algorithms, pioneer]
 relations:
   - target: "companies/analytical-engine-corp"
     type: "founder"
-updated_at: "2026-08-15"
+updated_at: "20260815"
 ---
 
 # Ada Lovelace (Test Example)
@@ -56,7 +56,7 @@ updated_at: "2026-08-15"
 ---
 
 ## Timeline
-- **2026-08-15** | [Schema Upgrade] — Enriched profile with structured multi-email, phone, and contact details.
-- **2026-08-13** | [System Init] — Initialized person dossier in knowledge base.
-- **1843-09-01** | [Historical Record] — Published first algorithm intended for execution on Babbage's Analytical Engine.
+- **20260815** | [Schema Upgrade] — Enriched profile with structured multi-email, phone, and contact details.
+- **20260813** | [System Init] — Initialized person dossier in knowledge base.
+- **18430901** | [Historical Record] — Published first algorithm intended for execution on Babbage's Analytical Engine.
 

@@ -57,10 +57,10 @@ graph TD
    --> `deals/` (Slug: `entity-round-year.md` or `company-partner-deal.md`)
 
 5. **Is it an industry conference, developer summit, hackathon, demo day, workshop, or meetup?**
-   --> `events/YYYY/` (Path: `events/YYYY/YYYY-MM-DD-event-name.md`; use `../../` for cross-domain relative links)
+   --> `events/YYYY/` (Path: `events/YYYY/YYYYMMDD-event-name.md`; use `../../` for cross-domain relative links)
 
 6. **Is it a record, summary, action items, or transcript of a specific meeting/call?**
-   --> `meetings/YYYY/` (Path: `meetings/YYYY/YYYY-MM-DD-topic-or-participants.md`; use `../../` for cross-domain relative links)
+   --> `meetings/YYYY/` (Path: `meetings/YYYY/YYYYMMDD-topic-or-participants.md`; move raw transcript file to `meetings/.raw/YYYY/YYYYMMDD-topic-or-participants.<ext>` and link via `../.raw/YYYY/...`; use `../../` for cross-domain relative links)
 
 7. **Is it an active initiative with a repository, specification, assigned owner, or active build?**
    --> `projects/` (Slug: `project-name.md`)
@@ -75,7 +75,7 @@ graph TD
     --> `writing/` (Slug: `title-or-topic.md`)
 
 11. **Is it a bulk export, large dataset snapshot, or immutable external archive?**
-    --> `sources/` (Slug: `source-name-YYYY-MM-DD.md`)
+    --> `sources/` (Slug: `source-name-YYYYMMDD.md`)
 
 12. **Is it a retired, dead, or superseded note preserved solely for history?**
     --> `archive/`
@@ -117,7 +117,8 @@ When an entity or idea sits on the boundary between two directories:
   - A meeting file captures the chronological event, raw transcript, and specific action items. --> `meetings/`
   - Action items and insights from meetings must be extracted to enrich the relevant `people/`, `companies/`, `schools/`, or `projects/` pages.
 - **Sources vs. `.raw/` sidecars:**
-  - Data specific to a single person or company (API payload, LinkedIn scrape) --> `people/.raw/slug-date.json` or `companies/.raw/slug-date.json`
+  - Data specific to a single person or company (API payload, LinkedIn scrape) --> `people/.raw/slug-YYYYMMDD.json` or `companies/.raw/slug-YYYYMMDD.json`
+  - Meeting transcripts / raw call recordings notes --> move original file to `meetings/.raw/YYYY/YYYYMMDD-title.<ext>` and link from `meetings/YYYY/YYYYMMDD-title.md`
   - Multi-entity bulk datasets, chat exports, or book PDFs --> `sources/`
 
 ---
@@ -130,12 +131,12 @@ When an entity or idea sits on the boundary between two directories:
 | [`schools/`](schools/README.md) | Educational institutions, school complexes | School | `school-name-city.md` |
 | [`companies/`](companies/README.md) | Non-educational organizations, startups, VC funds | Company / Org | `company-name.md` |
 | [`deals/`](deals/README.md) | Financial rounds, investments, term sheets | Deal | `company-round-year.md` |
-| [`events/`](events/README.md) | Conferences, summits, hackathons, demo days, meetups | Event | `YYYY/YYYY-MM-DD-event-name.md` |
-| [`meetings/`](meetings/README.md) | Records, transcripts, and action items of calls | Meeting | `YYYY/YYYY-MM-DD-title.md` |
+| [`events/`](events/README.md) | Conferences, summits, hackathons, demo days, meetups | Event | `YYYY/YYYYMMDD-event-name.md` |
+| [`meetings/`](meetings/README.md) | Records, transcripts, and action items of calls | Meeting | `YYYY/YYYYMMDD-title.md` (raw in `.raw/YYYY/`) |
 | [`projects/`](projects/README.md) | Active builds with specs, repos, or owners | Project | `project-name.md` |
 | [`ideas/`](ideas/README.md) | Possibilities not yet in development | Idea | `idea-name.md` |
 | [`concepts/`](concepts/README.md) | Frameworks, mental models, reusable patterns | Concept | `concept-name.md` |
 | [`writing/`](writing/README.md) | Essays, articles, drafts, philosophy | Writing | `title-or-topic.md` |
-| [`sources/`](sources/README.md) | Bulk raw inputs, snapshots, reference data | Source Data | `source-name-date.md` |
+| [`sources/`](sources/README.md) | Bulk raw inputs, snapshots, reference data | Source Data | `source-name-YYYYMMDD.md` |
 | [`inbox/`](inbox/README.md) | Unsorted quick captures (temporary) | Staging Note | `slug.md` |
 | [`archive/`](archive/README.md) | Retired or superseded files | Obsolete Record | `original-slug.md` |

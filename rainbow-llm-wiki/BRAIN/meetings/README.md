@@ -5,8 +5,9 @@
 ---
 
 ## 1. What Goes Here
-- Meeting notes, customer interview transcripts, 1:1 call notes, board syncs.
-- Path convention (year-partitioned): `meetings/YYYY/YYYY-MM-DD-topic-or-participants.md` (use `../../` for relative links to other domains).
+- Meeting notes, customer interview analyses, 1:1 call summaries, board syncs.
+- Path convention (year-partitioned): `meetings/YYYY/YYYYMMDD-topic-or-participants.md` (use `../../` for relative links to other domains).
+- Raw transcript sidecars (year-partitioned): move the original transcript file into `meetings/.raw/YYYY/<meeting-id>.<ext>` (e.g. `meetings/.raw/2026/20260813-meeting-title.txt`) and link it below `## Timeline` using `../.raw/YYYY/<meeting-id>.<ext>`.
 
 ## 2. What Does NOT Go Here
 - General bios of participants [`people/`](../people/README.md) (enrich people pages using insights from the meeting).
@@ -19,7 +20,7 @@
 ````markdown
 ---
 type: meeting
-id: 2026-08-13-meeting-title
+id: 20260813-meeting-title
 title: Meeting Title
 aliases: []
 status: closed # active | draft | in-progress | on-hold | closed | archived
@@ -27,11 +28,11 @@ tags: [tag1, tag2]
 relations:
   - target: "projects/project-slug"
     type: "review-target"
-date: "2026-08-13"
+date: "20260813"
 participants:
   - "people/participant-1"
   - "people/participant-2"
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 
 # Meeting Title
@@ -62,10 +63,8 @@ updated_at: "2026-08-13"
 ---
 
 ## Timeline
-- **2026-08-13** | [Meeting Record] — Captured notes, decisions, and full transcript.
+- **20260813** | [Meeting Record] — Captured notes, decisions, and archived raw transcript sidecar.
 
 ## Full Transcript / Raw Notes
-```text
-[Paste transcript or raw timestamped notes here]
-```
+- [Full Transcript](../.raw/2026/20260813-meeting-title.txt)
 ````

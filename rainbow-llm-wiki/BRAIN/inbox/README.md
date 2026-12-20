@@ -25,7 +25,7 @@ aliases: []
 status: draft # active | draft | in-progress | on-hold | closed | archived
 tags: [inbox, triage]
 relations: []
-updated_at: "YYYY-MM-DD"
+updated_at: "YYYYMMDD"
 ---
 
 # Quick Capture Title
@@ -41,5 +41,5 @@ updated_at: "YYYY-MM-DD"
 ---
 
 ## Timeline
-- **YYYY-MM-DD** | [Quick Capture] — Captured into inbox for triage.
+- **YYYYMMDD** | [Quick Capture] — Captured into inbox for triage.
 ```

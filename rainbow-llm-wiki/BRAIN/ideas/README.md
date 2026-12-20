@@ -26,7 +26,7 @@ status: draft # active | draft | in-progress | on-hold | closed | archived
 tags: [tag1, tag2]
 relations: []
 target_domain: Developer Tools
-updated_at: "YYYY-MM-DD"
+updated_at: "YYYYMMDD"
 ---
 
 # Idea Title
@@ -48,5 +48,5 @@ updated_at: "YYYY-MM-DD"
 ---
 
 ## Timeline
-- **YYYY-MM-DD** | [Inception] — Idea captured.
+- **YYYYMMDD** | [Inception] — Idea captured.
 ```

@@ -26,7 +26,7 @@ status: active # active | draft | in-progress | on-hold | closed | archived
 tags: [mental-model, taxonomy]
 relations: []
 domain: Knowledge Architecture
-updated_at: "YYYY-MM-DD"
+updated_at: "YYYYMMDD"
 ---
 
 # Concept Name
@@ -48,5 +48,5 @@ updated_at: "YYYY-MM-DD"
 ---
 
 ## Timeline
-- **YYYY-MM-DD** | [Origin / Reference] — Documented framework.
+- **YYYYMMDD** | [Origin / Reference] — Documented framework.
 ```

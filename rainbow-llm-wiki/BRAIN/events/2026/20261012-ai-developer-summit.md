@@ -1,6 +1,6 @@
 ---
 type: event
-id: 2026-10-12-ai-developer-summit
+id: 20261012-ai-developer-summit
 title: "AI Developer Summit 2026 (Test Example)"
 aliases: ["AI Developer Summit 2026", "AI Dev Summit", "#AIDev2026"]
 status: active
@@ -10,11 +10,11 @@ relations:
     type: "sponsor"
   - target: "people/ada-lovelace"
     type: "keynote-speaker"
-start_date: "2026-10-12"
-end_date: "2026-10-14"
+start_date: "20261012"
+end_date: "20261014"
 location: "San Francisco, CA"
 url: "https://example.com/ai-dev-summit-2026"
-updated_at: "2026-08-14"
+updated_at: "20260814"
 ---
 
 # AI Developer Summit 2026 (Test Example)
@@ -22,7 +22,7 @@ updated_at: "2026-08-14"
 > Premier annual gathering for AI infrastructure architects, developer tooling builders, and autonomous agent researchers.
 
 ## State
-- **Dates:** 2026-10-12 to 2026-10-14
+- **Dates:** 20261012 to 20261014
 - **Location:** San Francisco, CA
 - **Role:** Attendee / Presenter
 - **Key Organizers:** [Analytical Engine Corp](../../companies/analytical-engine-corp.md)
@@ -45,4 +45,4 @@ updated_at: "2026-08-14"
 ---
 
 ## Timeline
-- **2026-08-14** | [Registration] — Logged upcoming conference attendance into knowledge base.
+- **20260814** | [Registration] — Logged upcoming conference attendance into knowledge base.

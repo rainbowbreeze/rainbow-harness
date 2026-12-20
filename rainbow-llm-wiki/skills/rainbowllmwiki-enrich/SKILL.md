@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-enrich
-version: 3.0.0
+version: 4.0.0
 description: Tiered intelligence enrichment protocol for people, companies, schools, projects, deals, and events in the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:
@@ -72,7 +72,7 @@ Calibrate research depth to the entity's importance:
 
 ### Step 5: Prepend to Timeline (Below `---`)
 - **Prepend** a new entry at the **top** of `## Timeline` (reverse chronological — newest first, never rewrite or delete past entries):
-  `- **YYYY-MM-DD** | [Source Type: Source Name] — Summary of event/observation.`
+  `- **YYYYMMDD** | [Source Type: Source Name] — Summary of event/observation.`
 
 ### Step 6: Maintain Bidirectional Links
 - When adding a link or typed `relations:` entry to another entity (e.g. linking `people/jane-doe.md` to `companies/acme-corp.md`), add the reciprocal link/relation in the related entity's page when appropriate.
@@ -84,4 +84,4 @@ python3 ${RAINBOW_WIKI_PATH}/.scripts/graph.py
 python3 ${RAINBOW_WIKI_PATH}/.scripts/lint.py
 ```
 - Append a 1-line `ENRICH` record to `${RAINBOW_WIKI_PATH}/log.md`:
-  `- **YYYY-MM-DD** | \`ENRICH\` | \`<dir>/<slug>.md\` — Concise summary of enrichment.`
+  `- **YYYYMMDD** | \`ENRICH\` | \`<dir>/<slug>.md\` — Concise summary of enrichment.`

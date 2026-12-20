@@ -75,7 +75,7 @@ class TestLintScript(unittest.TestCase):
             ) as fh:
                 fh.write(
                     '---\ntype: company\nid: Bad_Person\ntitle: Bad Person\n'
-                    'status: upcoming\nupdated_at: "2026-02-30"\n---\n# Bad\n---\n## Notes\n'
+                    'status: upcoming\nupdated_at: "20260230"\n---\n# Bad\n---\n## Notes\n'
                 )
             res = run_lint(directory, silent=True)
             joined = "\n".join(res["errors"])
@@ -86,7 +86,7 @@ class TestLintScript(unittest.TestCase):
             self.assertRegex(joined, r'Type "company" does not match directory "people/"')
             self.assertRegex(joined, r"must be lowercase kebab-case")
             self.assertRegex(joined, r"does not match filename slug")
-            self.assertRegex(joined, r"not a valid YYYY-MM-DD calendar date")
+            self.assertRegex(joined, r"not a valid YYYYMMDD calendar date")
             self.assertRegex(joined, r'Missing "## Timeline" heading below')
         finally:
             shutil.rmtree(directory, ignore_errors=True)
@@ -103,8 +103,8 @@ class TestLintScript(unittest.TestCase):
                     '---\ntype: person\nid: alice-smith\ntitle: Alice Smith\n'
                     'aliases: ["Ally"]\nstatus: active\ntags: []\nrelations: []\n'
                     'emails: ["shared@example.com"]\nphones: ["+1-555-0199"]\n'
-                    'updated_at: "2026-08-15"\n---\n---\n## Timeline\n'
-                    '- **2026-08-15** | [Init] — Created.\n'
+                    'updated_at: "20260815"\n---\n---\n## Timeline\n'
+                    '- **20260815** | [Init] — Created.\n'
                 )
             with open(
                 os.path.join(directory, "people", "bob-jones.md"),
@@ -115,8 +115,8 @@ class TestLintScript(unittest.TestCase):
                     '---\ntype: person\nid: bob-jones\ntitle: Bob Jones\n'
                     'aliases: ["Alice Smith", "shared@example.com"]\nstatus: active\n'
                     'tags: []\nrelations: []\nemails: ["shared@example.com"]\n'
-                    'phones: ["+1 (555) 0199"]\nupdated_at: "2026-08-15"\n---\n---\n'
-                    '## Timeline\n- **2026-08-15** | [Init] — Created.\n'
+                    'phones: ["+1 (555) 0199"]\nupdated_at: "20260815"\n---\n---\n'
+                    '## Timeline\n- **20260815** | [Init] — Created.\n'
                 )
             res = run_lint(directory, silent=True)
             err_text = "\n".join(res["errors"])
@@ -153,9 +153,9 @@ class TestLintScript(unittest.TestCase):
                     'status: active\ntags: []\nrelations:\n'
                     '  - target: "people/alice"\n    type: "self"\n'
                     '  - target: "../../etc/passwd"\n    type: "escape"\n'
-                    'updated_at: "2026-08-15"\n---\n'
+                    'updated_at: "20260815"\n---\n'
                     '[Escape](../../../etc/passwd)\n---\n## Timeline\n'
-                    '- **2026-08-15** | [Init] — Created.\n'
+                    '- **20260815** | [Init] — Created.\n'
                 )
             res = run_lint(directory, silent=True)
             err_text = "\n".join(res["errors"])
@@ -185,31 +185,31 @@ class TestLintScript(unittest.TestCase):
             ) as fh:
                 fh.write(
                     '---\ntype: person\nid: ada\ntitle: Ada\naliases: []\n'
-                    'status: active\ntags: []\nrelations: []\nupdated_at: "2026-08-15"\n'
-                    '---\n---\n## Timeline\n- **2026-08-15** | [Init] — Created.\n'
+                    'status: active\ntags: []\nrelations: []\nupdated_at: "20260815"\n'
+                    '---\n---\n## Timeline\n- **20260815** | [Init] — Created.\n'
                 )
             with open(
-                os.path.join(directory, "meetings", "2026-08-13-flat.md"),
+                os.path.join(directory, "meetings", "20260813-flat.md"),
                 "w",
                 encoding="utf-8",
             ) as fh:
                 fh.write(
-                    '---\ntype: meeting\nid: 2026-08-13-flat\ntitle: Flat Meeting\n'
+                    '---\ntype: meeting\nid: 20260813-flat\ntitle: Flat Meeting\n'
                     'aliases: []\nstatus: closed\ntags: []\nrelations: []\n'
-                    'date: "2026-08-13"\nparticipants: ["people/ghost-person"]\n'
-                    'updated_at: "2026-08-13"\n---\n---\n## Timeline\n'
-                    '- **2026-08-13** | [Init] — Created.\n'
+                    'date: "20260813"\nparticipants: ["people/ghost-person"]\n'
+                    'updated_at: "20260813"\n---\n---\n## Timeline\n'
+                    '- **20260813** | [Init] — Created.\n'
                 )
             with open(
-                os.path.join(directory, "events", "2025", "2026-10-12-mismatch.md"),
+                os.path.join(directory, "events", "2025", "20261012-mismatch.md"),
                 "w",
                 encoding="utf-8",
             ) as fh:
                 fh.write(
-                    '---\ntype: event\nid: 2026-10-12-mismatch\ntitle: Year Mismatch\n'
+                    '---\ntype: event\nid: 20261012-mismatch\ntitle: Year Mismatch\n'
                     'aliases: []\nstatus: active\ntags: []\nrelations: []\n'
-                    'start_date: "2026-10-12"\nupdated_at: "2026-08-15"\n---\n---\n'
-                    '## Timeline\n- **2026-08-15** | [Init] — Created.\n'
+                    'start_date: "20261012"\nupdated_at: "20260815"\n---\n---\n'
+                    '## Timeline\n- **20260815** | [Init] — Created.\n'
                 )
             with open(
                 os.path.join(directory, "projects", "dup-rel.md"),
@@ -220,8 +220,8 @@ class TestLintScript(unittest.TestCase):
                     '---\ntype: project\nid: dup-rel\ntitle: Dup Rel\naliases: []\n'
                     'status: active\ntags: []\nowner: "people/ada"\nrelations:\n'
                     '  - target: "people/ada"\n    type: "lead"\n'
-                    'updated_at: "2026-08-15"\n---\n---\n## Timeline\n'
-                    '- **2026-08-15** | [Init] — Created.\n'
+                    'updated_at: "20260815"\n---\n---\n## Timeline\n'
+                    '- **20260815** | [Init] — Created.\n'
                 )
 
             res = run_lint(directory, silent=True)
@@ -238,6 +238,83 @@ class TestLintScript(unittest.TestCase):
             )
             self.assertRegex(
                 warn_text, r"duplicates a target already declared in a domain field"
+            )
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
+    def test_validates_year_partitioned_meeting_raw_sidecars(self) -> None:
+        directory = create_wiki_fixture()
+        try:
+            os.makedirs(os.path.join(directory, "meetings", "2026"), exist_ok=True)
+            os.makedirs(
+                os.path.join(directory, "meetings", ".raw", "2026"), exist_ok=True
+            )
+            os.makedirs(
+                os.path.join(directory, "meetings", ".raw", "2025"), exist_ok=True
+            )
+            os.makedirs(
+                os.path.join(directory, "meetings", ".raw", "misc"), exist_ok=True
+            )
+
+            with open(
+                os.path.join(directory, "meetings", ".raw", "2026", "20261118-sync.txt"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                fh.write("Speaker 1: Hello.\n")
+            with open(
+                os.path.join(directory, "meetings", "2026", "20261118-sync.md"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                fh.write(
+                    '---\ntype: meeting\nid: 20261118-sync\ntitle: Sync\n'
+                    'aliases: []\nstatus: closed\ntags: []\nrelations: []\n'
+                    'date: "20261118"\nparticipants: []\nupdated_at: "20261118"\n'
+                    '---\n# Sync\n\n> Summary.\n\n---\n\n## Timeline\n'
+                    '- **20261118** | [Meeting Record] — Captured.\n\n'
+                    '## Full Transcript / Raw Notes\n'
+                    '- [Full Transcript](../.raw/2026/20261118-sync.txt)\n'
+                )
+
+            clean_res = run_lint(directory, silent=True)
+            # Only the misc/ subdir should fail so far
+            self.assertTrue(
+                any("Unexpected subdirectory" in e for e in clean_res["errors"])
+            )
+            self.assertEqual(clean_res["warnings"], [])
+
+            # Add flat raw file, wrong-year raw file, and orphan raw file
+            with open(
+                os.path.join(directory, "meetings", ".raw", "20261118-sync-flat.txt"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                fh.write("flat")
+            with open(
+                os.path.join(directory, "meetings", ".raw", "2025", "20261118-sync.txt"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                fh.write("wrong year")
+            with open(
+                os.path.join(directory, "meetings", ".raw", "2026", "20261119-orphan.txt"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                fh.write("orphan")
+
+            res = run_lint(directory, silent=True)
+            err_text = "\n".join(res["errors"])
+            warn_text = "\n".join(res["warnings"])
+            self.assertRegex(
+                err_text, r'must be placed inside "meetings/\.raw/YYYY/"'
+            )
+            self.assertRegex(
+                warn_text, r'Raw sidecar year "2025" does not match entity year folder'
+            )
+            self.assertRegex(
+                warn_text, r"Orphaned raw sidecar with no matching entity slug in meetings/2026/"
             )
         finally:
             shutil.rmtree(directory, ignore_errors=True)
@@ -261,10 +338,10 @@ class TestIndexGraphStatsQueryScripts(unittest.TestCase):
                     'tags: [ai, computing]\nrelations:\n'
                     '  - target: "companies/acme"\n    type: "founder"\n'
                     'emails: ["ada@example.com"]\nphones: ["+44 20 7946 0991"]\n'
-                    'updated_at: "2026-08-15"\n---\n# Ada\n\n> Visionary architect.\n\n'
-                    '## Notes\n- **2020-01-01** | Not a timeline item\n\n'
+                    'updated_at: "20260815"\n---\n# Ada\n\n> Visionary architect.\n\n'
+                    '## Notes\n- **20200101** | Not a timeline item\n\n'
                     '## Open Threads\n- Finish algorithm notes\n\n---\n\n'
-                    '## Timeline\n- **2026-08-15** | [Init] — Created.\n'
+                    '## Timeline\n- **20260815** | [Init] — Created.\n'
                 )
             with open(
                 os.path.join(directory, "companies", "acme.md"), "w", encoding="utf-8"
@@ -272,8 +349,8 @@ class TestIndexGraphStatsQueryScripts(unittest.TestCase):
                 fh.write(
                     '---\ntype: company\nid: acme\ntitle: Acme Corp\naliases: []\n'
                     'status: active\ntags: [ai]\nrelations: []\nstage: Series A\n'
-                    'industry: DevTools\nupdated_at: "2026-08-15"\n---\n# Acme\n---\n'
-                    '## Timeline\n- **2026-08-15** | [Init] — Created.\n'
+                    'industry: DevTools\nupdated_at: "20260815"\n---\n# Acme\n---\n'
+                    '## Timeline\n- **20260815** | [Init] — Created.\n'
                 )
             with open(
                 os.path.join(directory, "long-custom-domain-name", "solo-item.md"),
@@ -282,8 +359,8 @@ class TestIndexGraphStatsQueryScripts(unittest.TestCase):
             ) as fh:
                 fh.write(
                     '---\ntype: custom\nid: solo-item\ntitle: Solo Item\naliases: []\n'
-                    'status: draft\ntags: []\nrelations: []\nupdated_at: "2026-08-15"\n'
-                    '---\n# Solo\n---\n## Timeline\n- **2026-08-15** | [Init] — Created.\n'
+                    'status: draft\ntags: []\nrelations: []\nupdated_at: "20260815"\n'
+                    '---\n# Solo\n---\n## Timeline\n- **20260815** | [Init] — Created.\n'
                 )
 
             idx = build_index(directory, silent=True)
@@ -358,9 +435,9 @@ class TestIndexGraphStatsQueryScripts(unittest.TestCase):
             ) as fh:
                 fh.write(
                     '---\ntype: company\nid: hub-corp\ntitle: Hub Corp\naliases: []\n'
-                    'status: active\ntags: [core]\nrelations: []\nupdated_at: "2026-08-15"\n'
+                    'status: active\ntags: [core]\nrelations: []\nupdated_at: "20260815"\n'
                     '---\n# Hub Corp\n\n> Central organization.\n\n---\n\n'
-                    '## Timeline\n- **2026-08-15** | [Init] — Created.\n'
+                    '## Timeline\n- **20260815** | [Init] — Created.\n'
                 )
             for n in (1, 2, 3):
                 with open(
@@ -372,26 +449,26 @@ class TestIndexGraphStatsQueryScripts(unittest.TestCase):
                         f'---\ntype: person\nid: member-{n}\ntitle: Member {n}\n'
                         'aliases: []\nstatus: active\ntags: [team]\nrelations:\n'
                         '  - target: "companies/hub-corp"\n    type: "employee"\n'
-                        f'updated_at: "2026-08-15"\n---\n# Member {n}\n\n'
+                        f'updated_at: "20260815"\n---\n# Member {n}\n\n'
                         f'> Team member {n}.\n\n---\n\n## Timeline\n'
-                        '- **2026-08-15** | [Init] — Joined.\n'
+                        '- **20260815** | [Init] — Joined.\n'
                     )
             os.makedirs(os.path.join(directory, "meetings", "2026"), exist_ok=True)
             with open(
-                os.path.join(directory, "meetings", "2026", "2026-08-15-roadmap.md"),
+                os.path.join(directory, "meetings", "2026", "20260815-roadmap.md"),
                 "w",
                 encoding="utf-8",
             ) as fh:
                 fh.write(
-                    '---\ntype: meeting\nid: 2026-08-15-roadmap\ntitle: Q3 Roadmap Sync\n'
+                    '---\ntype: meeting\nid: 20260815-roadmap\ntitle: Q3 Roadmap Sync\n'
                     'aliases: []\nstatus: closed\ntags: [roadmap, core]\nrelations:\n'
                     '  - target: "companies/hub-corp"\n    type: "review"\n'
-                    'date: "2026-08-15"\nparticipants:\n  - "people/member-1"\n'
-                    'updated_at: "2026-08-15"\n---\n# Q3 Roadmap Sync\n\n'
+                    'date: "20260815"\nparticipants:\n  - "people/member-1"\n'
+                    'updated_at: "20260815"\n---\n# Q3 Roadmap Sync\n\n'
                     '> Agreed to ship local-first cache.\n\n## Decisions\n'
                     '- Ship graph cache in v2.\n\n---\n\n## Timeline\n'
-                    '- **2026-08-15** | [Meeting] — Recorded sync.\n'
-                    '- **2026-08-16** | [Follow-up] — Sent notes.\n\n'
+                    '- **20260815** | [Meeting] — Recorded sync.\n'
+                    '- **20260816** | [Follow-up] — Sent notes.\n\n'
                     '## Full Transcript / Raw Notes\n'
                     'Secret transcript keyword: quantum-banana-42.\n'
                 )
@@ -403,9 +480,9 @@ class TestIndexGraphStatsQueryScripts(unittest.TestCase):
                 fh.write(
                     '---\ntype: meeting\nid: old-roadmap\ntitle: Old Roadmap\n'
                     'aliases: []\nstatus: archived\ntags: [roadmap]\nrelations: []\n'
-                    'updated_at: "2025-01-01"\n---\n# Old Roadmap\n\n'
+                    'updated_at: "20250101"\n---\n# Old Roadmap\n\n'
                     '> Ship graph cache old archived note.\n\n---\n\n'
-                    '## Timeline\n- **2025-01-01** | [Archive] — Archived.\n'
+                    '## Timeline\n- **20250101** | [Archive] — Archived.\n'
                 )
 
             g = build_graph(directory, silent=True, max_nodes=3)
@@ -431,7 +508,7 @@ class TestIndexGraphStatsQueryScripts(unittest.TestCase):
             self.assertFalse(live_backlinks["fromCache"])
             self.assertEqual(len(live_backlinks["backlinks"]), 4)
 
-            truth = run_query(directory, {"truth": "2026-08-15-roadmap"})
+            truth = run_query(directory, {"truth": "20260815-roadmap"})
             self.assertTrue(truth["found"])
             self.assertTrue(truth["truncatedBelowDivider"])
             self.assertEqual(truth["timelineEventCount"], 2)
@@ -443,7 +520,7 @@ class TestIndexGraphStatsQueryScripts(unittest.TestCase):
             self.assertEqual(len(truth_search["results"]), 1)
             self.assertEqual(
                 truth_search["results"][0]["path"],
-                "meetings/2026/2026-08-15-roadmap.md",
+                "meetings/2026/20260815-roadmap.md",
             )
 
             transcript_hidden = run_query(directory, {"search": "quantum-banana-42"})

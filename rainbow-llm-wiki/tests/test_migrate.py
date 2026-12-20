@@ -316,6 +316,12 @@ class TestMigrateScript(unittest.TestCase):
         pending_from_20 = select_migrations(from_version="2.0.0", to_version="3.0.0")
         self.assertEqual(len(pending_from_20), 0)
 
+        pending_from_30 = select_migrations(from_version="3.0.0", to_version="4.0.0")
+        self.assertEqual(
+            [m["id"] for m in pending_from_30],
+            ["4.0.0-compact-dates-yyyymmdd", "4.0.0-meetings-raw-year-partition"],
+        )
+
         skipped_applied = select_migrations(
             from_version="1.3.0",
             to_version="2.0.0",
@@ -354,16 +360,16 @@ class TestMigrateScript(unittest.TestCase):
             dry_report = run_migrations(
                 directory,
                 from_version="1.3.0",
-                to_version="2.0.0",
+                to_version="4.0.0",
                 dry_run=True,
                 silent=True,
             )
-            self.assertEqual(len(dry_report["executed"]), 2)
+            self.assertEqual(len(dry_report["executed"]), 4)
             self.assertGreaterEqual(dry_report["totalFilesModified"], 10)
             self.assertTrue(os.path.exists(meeting_flat))
             self.assertFalse(
                 os.path.exists(
-                    os.path.join(directory, "meetings", "2026", "2026-08-13-sync.md")
+                    os.path.join(directory, "meetings", "2026", "20260813-sync.md")
                 )
             )
             with open(meeting_flat, "r", encoding="utf-8") as fh:
@@ -372,46 +378,60 @@ class TestMigrateScript(unittest.TestCase):
             apply_report = run_migrations(
                 directory,
                 from_version="1.3.0",
-                to_version="2.0.0",
+                to_version="4.0.0",
                 dry_run=False,
                 silent=True,
             )
-            self.assertEqual(len(apply_report["executed"]), 2)
+            self.assertEqual(len(apply_report["executed"]), 4)
             self.assertEqual(apply_report["manualReview"], [])
 
             self.assertFalse(os.path.exists(meeting_flat))
             migrated_meeting_path = os.path.join(
-                directory, "meetings", "2026", "2026-08-13-sync.md"
+                directory, "meetings", "2026", "20260813-sync.md"
             )
             migrated_event_path = os.path.join(
-                directory, "events", "2026", "2026-10-12-summit.md"
+                directory, "events", "2026", "20261012-summit.md"
+            )
+            migrated_transcript_sidecar = os.path.join(
+                directory, "meetings", ".raw", "2026", "20260813-sync.txt"
             )
             self.assertTrue(os.path.exists(migrated_meeting_path))
             self.assertFalse(
                 os.path.exists(os.path.join(directory, "events", "2026-10-12-summit.md"))
             )
             self.assertTrue(os.path.exists(migrated_event_path))
+            self.assertTrue(os.path.exists(migrated_transcript_sidecar))
+
+            with open(migrated_transcript_sidecar, "r", encoding="utf-8") as fh:
+                self.assertIn("Jane: Let's ship v2.", fh.read())
 
             with open(migrated_event_path, "r", encoding="utf-8") as fh:
                 migrated_event = fh.read()
             self.assertIn("[Jane Doe](../../people/jane-doe.md)", migrated_event)
+            self.assertIn('start_date: "20261012"', migrated_event)
+            self.assertIn('end_date: "20261014"', migrated_event)
 
             with open(
                 os.path.join(directory, "people", "jane-doe.md"), "r", encoding="utf-8"
             ) as fh:
                 migrated_jane = fh.read()
-            self.assertIn('target: "events/2026/2026-10-12-summit"', migrated_jane)
+            self.assertIn('target: "events/2026/20261012-summit"', migrated_jane)
             self.assertIn(
-                "[Tech Summit 2026](../events/2026/2026-10-12-summit.md)", migrated_jane
+                "[Tech Summit 2026](../events/2026/20261012-summit.md)", migrated_jane
             )
             self.assertIn(
-                "[Architecture Sync](../meetings/2026/2026-08-13-sync.md)", migrated_jane
+                "[Architecture Sync](../meetings/2026/20260813-sync.md)", migrated_jane
             )
+            self.assertIn('updated_at: "20260815"', migrated_jane)
+            self.assertIn("- **20260815** | [Init]", migrated_jane)
 
             with open(migrated_meeting_path, "r", encoding="utf-8") as fh:
                 migrated_meeting = fh.read()
             self.assertIn("## Timeline", migrated_meeting)
-            self.assertIn("Jane: Let's ship v2.", migrated_meeting)
+            self.assertIn(
+                "[Full Transcript](../.raw/2026/20260813-sync.txt)", migrated_meeting
+            )
+            self.assertNotIn("Jane: Let's ship v2.", migrated_meeting)
 
             with open(
                 os.path.join(directory, "writing", "local-first-notes.md"),
@@ -435,30 +455,196 @@ class TestMigrateScript(unittest.TestCase):
 
             with open(os.path.join(directory, ".version"), "r", encoding="utf-8") as fh:
                 updated_meta = json.load(fh)
-            self.assertEqual(updated_meta["schema_version"], "2.0.0")
+            self.assertEqual(updated_meta["schema_version"], "4.0.0")
             self.assertEqual(
                 updated_meta["applied_migrations"],
-                ["2.0.0-schema-hardening", "2.0.0-year-partition-meetings-events"],
+                [
+                    "2.0.0-schema-hardening",
+                    "2.0.0-year-partition-meetings-events",
+                    "4.0.0-compact-dates-yyyymmdd",
+                    "4.0.0-meetings-raw-year-partition",
+                ],
             )
 
             with open(os.path.join(directory, "log.md"), "r", encoding="utf-8") as fh:
                 log_content = fh.read()
             self.assertRegex(
                 log_content,
-                r"\*\*20\d\d-\d\d-\d\d\*\* \| `MIGRATE` \| `\.` — Applied migration\(s\) "
-                r"\[2\.0\.0-schema-hardening, 2\.0\.0-year-partition-meetings-events\]",
+                r"\*\*20\d{6}\*\* \| `MIGRATE` \| `\.` — Applied migration\(s\) "
+                r"\[2\.0\.0-schema-hardening, 2\.0\.0-year-partition-meetings-events, "
+                r"4\.0\.0-compact-dates-yyyymmdd, 4\.0\.0-meetings-raw-year-partition\]",
             )
 
             post_lint = run_lint(directory, silent=True)
             self.assertEqual(post_lint["errors"], [])
             self.assertEqual(post_lint["warnings"], [])
 
-            second_run = run_migrations(directory, to_version="2.0.0", silent=True)
+            second_run = run_migrations(directory, to_version="4.0.0", silent=True)
             self.assertEqual(len(second_run["executed"]), 0)
             self.assertEqual(second_run["totalFilesModified"], 0)
 
             forced_idempotent = run_migrations(directory, run_all=True, silent=True)
             self.assertEqual(forced_idempotent["totalFilesModified"], 0)
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
+    def test_migrates_v30_wiki_to_v40_compact_dates_and_year_partitioned_raw(
+        self,
+    ) -> None:
+        directory = tempfile.mkdtemp(prefix="rainbow-wiki-v30-")
+        try:
+            for sub in (
+                "people",
+                "people/.raw",
+                "meetings/2026",
+                "meetings/.raw",
+                "sources",
+                "archive",
+                ".custom",
+            ):
+                os.makedirs(os.path.join(directory, sub), exist_ok=True)
+
+            with open(os.path.join(directory, ".version"), "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "version": "3.0.0",
+                        "schema_version": "3.0.0",
+                        "installed_at": "2026-08-15T00:00:00.000Z",
+                        "upstream": "rainbowbreeze/rainbow-harness",
+                        "ref": "main",
+                        "update_channel": "main",
+                        "applied_migrations": [
+                            "2.0.0-schema-hardening",
+                            "2.0.0-year-partition-meetings-events",
+                        ],
+                    },
+                    fh,
+                    indent=2,
+                )
+
+            with open(
+                os.path.join(directory, "people", "ada.md"), "w", encoding="utf-8"
+            ) as fh:
+                fh.write(
+                    '---\ntype: person\nid: ada\ntitle: Ada\naliases: []\n'
+                    'status: active\ntags: []\nrelations: []\n'
+                    'updated_at: "2026-11-18"\n---\n# Ada\n\n'
+                    '> Pioneer.\n\n## What They Believe\n'
+                    '- Values local-first tools — observed: [Sync, 2026-11-18], confidence: high\n'
+                    '- Blog: [Post](https://example.com/2026-11-18/local-first)\n\n'
+                    '## See Also\n'
+                    '- [Sync](../meetings/2026/2026-11-18-sync.md)\n'
+                    '- [Report](../sources/report-2026-11-01.md)\n\n---\n\n'
+                    '## Timeline\n- **2026-11-18** | [Meeting] — Spoke with Ada.\n'
+                )
+            with open(
+                os.path.join(directory, "people", ".raw", "ada-2026-11-18.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                fh.write('{"name":"Ada"}\n')
+            with open(
+                os.path.join(directory, "sources", "report-2026-11-01.md"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                fh.write(
+                    '---\ntype: source\nid: report-2026-11-01\ntitle: Report\n'
+                    'aliases: []\nstatus: active\ntags: []\nrelations: []\n'
+                    'source_type: pdf-extract\nacquired_at: "2026-11-01"\n'
+                    'updated_at: "2026-11-01"\n---\n# Report\n\n---\n\n'
+                    '## Timeline\n- **2026-11-01** | [Source Capture] — Archived.\n'
+                )
+            with open(
+                os.path.join(directory, "meetings", "2026", "2026-11-18-sync.md"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                fh.write(
+                    '---\ntype: meeting\nid: 2026-11-18-sync\ntitle: Sync\n'
+                    'aliases: []\nstatus: closed\ntags: []\nrelations: []\n'
+                    'date: "2026-11-18"\nparticipants: ["people/ada"]\n'
+                    'updated_at: "2026-11-18"\n---\n# Sync\n\n> Summary.\n\n---\n\n'
+                    '## Timeline\n- **2026-11-18** | [Meeting Record] — Captured.\n\n'
+                    '## Full Transcript / Raw Notes\n'
+                    '- [Flat Sidecar](../.raw/2026-11-18-sync-notes.txt)\n'
+                )
+            with open(
+                os.path.join(directory, "meetings", ".raw", "2026-11-18-sync-notes.txt"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                fh.write("Ada: Keep dates compact.\n")
+            with open(os.path.join(directory, "log.md"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    "# Knowledge Base Event Log\n\n"
+                    "- **2026-11-18** | `INGEST` | `meetings/2026/2026-11-18-sync.md` — Captured sync.\n"
+                )
+
+            report = run_migrations(
+                directory, from_version="3.0.0", to_version="4.0.0", silent=True
+            )
+            self.assertEqual(len(report["executed"]), 2)
+            self.assertEqual(report["manualReview"], [])
+
+            # Check renamed files & year-partitioned raw sidecar
+            self.assertTrue(
+                os.path.exists(
+                    os.path.join(directory, "meetings", "2026", "20261118-sync.md")
+                )
+            )
+            self.assertTrue(
+                os.path.exists(
+                    os.path.join(
+                        directory,
+                        "meetings",
+                        ".raw",
+                        "2026",
+                        "20261118-sync-notes.txt",
+                    )
+                )
+            )
+            self.assertTrue(
+                os.path.exists(
+                    os.path.join(directory, "sources", "report-20261101.md")
+                )
+            )
+            self.assertTrue(
+                os.path.exists(
+                    os.path.join(directory, "people", ".raw", "ada-20261118.json")
+                )
+            )
+
+            with open(
+                os.path.join(directory, "people", "ada.md"), "r", encoding="utf-8"
+            ) as fh:
+                ada_text = fh.read()
+            self.assertIn("observed: [Sync, 20261118]", ada_text)
+            # External URL containing YYYY-MM-DD must NOT be altered
+            self.assertIn("https://example.com/2026-11-18/local-first", ada_text)
+            self.assertIn("[Sync](../meetings/2026/20261118-sync.md)", ada_text)
+            self.assertIn("[Report](../sources/report-20261101.md)", ada_text)
+
+            with open(
+                os.path.join(directory, "meetings", "2026", "20261118-sync.md"),
+                "r",
+                encoding="utf-8",
+            ) as fh:
+                meeting_text = fh.read()
+            self.assertIn(
+                "[Flat Sidecar](../.raw/2026/20261118-sync-notes.txt)", meeting_text
+            )
+
+            with open(os.path.join(directory, "log.md"), "r", encoding="utf-8") as fh:
+                log_text = fh.read()
+            self.assertIn("- **20261118** | `INGEST` |", log_text)
+
+            lint_res = run_lint(directory, silent=True)
+            self.assertEqual(lint_res["errors"], [])
+            self.assertEqual(lint_res["warnings"], [])
+
+            rerun = run_migrations(directory, run_all=True, silent=True)
+            self.assertEqual(rerun["totalFilesModified"], 0)
         finally:
             shutil.rmtree(directory, ignore_errors=True)
 

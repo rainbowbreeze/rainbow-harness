@@ -1,7 +1,7 @@
 # Knowledge Base Index
 
 > Automatically generated via `python3 ${RAINBOW_WIKI_PATH}/.scripts/index.py`.
-> Last updated: 2026-12-19
+> Last updated: 20261220
 
 ---
 
@@ -27,7 +27,7 @@
 *No active entries.*
 
 ## Events (`events/`)
-- [AI Developer Summit 2026 (Test Example)](events/2026/2026-10-12-ai-developer-summit.md) — Premier annual gathering for AI infrastructure architects, developer tooling builders, and autonomous agent researchers.
+- [AI Developer Summit 2026 (Test Example)](events/2026/20261012-ai-developer-summit.md) — Premier annual gathering for AI infrastructure architects, developer tooling builders, and autonomous agent researchers.
 
 ## Deals (`deals/`)
 *No active entries.*
@@ -43,3 +43,4 @@
 
 ## Archive (`archive/`)
 *No archived entries.*
+

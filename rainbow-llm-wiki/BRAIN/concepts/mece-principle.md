@@ -9,7 +9,7 @@ tags: [mental-model, taxonomy, structuring]
 relations:
   - target: "people/ada-lovelace"
     type: "exemplar"
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 
 # MECE Principle (Test Example)
@@ -30,4 +30,4 @@ updated_at: "2026-08-13"
 ---
 
 ## Timeline
-- **2026-08-13** | [System Init] — Documented foundational MECE principle for the knowledge base.
+- **20260813** | [System Init] — Documented foundational MECE principle for the knowledge base.

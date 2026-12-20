@@ -29,7 +29,7 @@ company: "companies/company-slug"
 stage: Series A
 amount: "$10M"
 lead_investor: "people/investor-slug"
-updated_at: "YYYY-MM-DD"
+updated_at: "YYYYMMDD"
 ---
 
 # Company Round Year
@@ -54,5 +54,5 @@ updated_at: "YYYY-MM-DD"
 ---
 
 ## Timeline
-- **YYYY-MM-DD** | [Term Sheet / Close] — Event logged.
+- **YYYYMMDD** | [Term Sheet / Close] — Event logged.
 ```

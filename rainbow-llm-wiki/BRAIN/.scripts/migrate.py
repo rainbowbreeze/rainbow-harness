@@ -36,7 +36,9 @@ from lib import (  # noqa: E402
     has_timeline_after_separator,
     has_two_layer_separator,
     is_inside_dir,
+    is_valid_compact_date,
     is_valid_iso_date,
+    is_valid_legacy_iso_date,
     normalize_phone,
     parse_frontmatter,
     resolve_relation_target,
@@ -92,10 +94,79 @@ _EXTERNAL_URL_RE = re.compile(
     r"^(https?:|mailto:|tel:|data:|javascript:|file:)", re.IGNORECASE
 )
 _H1_RE = re.compile(r"^#\s+(.+?)[ \t]*$", re.MULTILINE)
+_LEGACY_DATE_TOKEN_RE = re.compile(r"(?<![/\w.-])(\d{4})-(\d{2})-(\d{2})(?![/\w.-])")
+_LEGACY_DATE_IN_NAME_RE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
+_TRANSCRIPT_HEADING_RE = re.compile(
+    r"^##\s+Full Transcript(?:\s*/\s*Raw Notes)?[ \t]*$", re.MULTILINE
+)
+_NEXT_H2_RE = re.compile(r"^##\s+", re.MULTILINE)
+_MIGRATION_DATE_FIELDS: tuple[str, ...] = (
+    "updated_at",
+    "date",
+    "start_date",
+    "end_date",
+    "acquired_at",
+    "patti_digitali_subscribed_at",
+)
+
+
+def _is_any_valid_date(val: Any) -> bool:
+    return is_valid_compact_date(val) or is_valid_legacy_iso_date(val)
 
 
 def _today_iso() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d")
+
+
+def _compact_legacy_dates_in_name(name: str) -> str:
+    """Replaces valid calendar YYYY-MM-DD substrings inside a filename/slug with YYYYMMDD."""
+
+    def _repl(match: re.Match[str]) -> str:
+        raw = match.group(0)
+        if is_valid_legacy_iso_date(raw):
+            return f"{match.group(1)}{match.group(2)}{match.group(3)}"
+        return raw
+
+    return _LEGACY_DATE_IN_NAME_RE.sub(_repl, name)
+
+
+def _compact_legacy_dates_in_markdown_body(body: str) -> tuple[str, bool]:
+    """Replaces standalone valid YYYY-MM-DD dates in non-code Markdown lines with YYYYMMDD."""
+    lines = body.splitlines(keepends=True)
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    changed = False
+    out: list[str] = []
+
+    def _repl(match: re.Match[str]) -> str:
+        nonlocal changed
+        raw = match.group(0)
+        if is_valid_legacy_iso_date(raw):
+            changed = True
+            return f"{match.group(1)}{match.group(2)}{match.group(3)}"
+        return raw
+
+    for line in lines:
+        stripped_nl = line.rstrip("\r\n")
+        if not in_fence:
+            fm = _FENCE_OPEN_RE.match(stripped_nl)
+            if fm:
+                in_fence = True
+                fence_char = fm.group(1)[0]
+                fence_len = len(fm.group(1))
+                out.append(line)
+                continue
+            out.append(_LEGACY_DATE_TOKEN_RE.sub(_repl, line))
+        else:
+            close_re = re.compile(
+                rf"^[ ]{{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*\Z"
+            )
+            if close_re.match(stripped_nl):
+                in_fence = False
+            out.append(line)
+
+    return "".join(out), changed
 
 
 def _slug_to_title(slug: str) -> str:
@@ -599,7 +670,7 @@ def _migrate_to_2_0_0_schema_hardening(
             # 5. Ensure valid updated_at
             effective_date = date_now
             raw_updated_at = fm.get("updated_at")
-            if raw_updated_at is not None and is_valid_iso_date(
+            if raw_updated_at is not None and _is_any_valid_date(
                 yaml_value_to_str(raw_updated_at).strip()
             ):
                 effective_date = yaml_value_to_str(raw_updated_at).strip()
@@ -612,7 +683,7 @@ def _migrate_to_2_0_0_schema_hardening(
                         yaml_value_to_str(d).strip()
                         for d in (fm.get("date"), fm.get("start_date"))
                         if d is not None
-                        and is_valid_iso_date(yaml_value_to_str(d).strip())
+                        and _is_any_valid_date(yaml_value_to_str(d).strip())
                     ),
                     None,
                 )
@@ -676,10 +747,10 @@ def _infer_entity_year(
         else (data.get("start_date"), data.get("date"), data.get("updated_at"))
     )
     for val in candidates:
-        if isinstance(val, str) and is_valid_iso_date(val.strip()):
+        if isinstance(val, str) and _is_any_valid_date(val.strip()):
             return val.strip()[:4]
     slug = os.path.splitext(os.path.basename(file_path))[0]
-    slug_match = re.match(r"^(\d{4})-", slug)
+    slug_match = re.match(r"^(\d{4})(?:\d{4})?-", slug)
     if slug_match:
         return slug_match.group(1)
     return str(datetime.datetime.now(datetime.timezone.utc).year)
@@ -848,6 +919,445 @@ def _migrate_to_2_0_0_year_partition(
     return {"modifiedFiles": modified_files, "manualReview": manual_review}
 
 
+def _migrate_to_4_0_0_compact_dates(
+    wiki_dir: str,
+    *,
+    dry_run: bool = False,
+    from_version: str | None = None,
+    to_version: str | None = None,
+) -> dict[str, Any]:
+    """Migration 4.0.0 (Step 1): converts YYYY-MM-DD dates everywhere to compact YYYYMMDD."""
+    del from_version, to_version
+    modified_files: list[dict[str, Any]] = []
+    manual_review: list[str] = []
+    moved_abs_map: dict[str, str] = {}
+    moved_slug_map: dict[str, str] = {}
+    raw_renames: list[tuple[str, str]] = []
+
+    entity_dirs = get_entity_dirs(wiki_dir)
+    all_entity_files: list[str] = []
+    for section in entity_dirs:
+        dir_name = section["dir"]
+        dir_path = os.path.join(wiki_dir, dir_name)
+        md_files = get_all_markdown_files(dir_path)
+        all_entity_files.extend(md_files)
+
+        # 1a. Discover entity files whose filenames contain legacy YYYY-MM-DD dates
+        for file_path in md_files:
+            old_abs = os.path.abspath(file_path)
+            parent = os.path.dirname(old_abs)
+            basename = os.path.basename(old_abs)
+            stem, ext = os.path.splitext(basename)
+            new_stem = _compact_legacy_dates_in_name(stem)
+            if new_stem != stem:
+                new_abs = os.path.abspath(os.path.join(parent, f"{new_stem}{ext}"))
+                old_rel = to_posix_relpath(wiki_dir, old_abs)
+                new_rel = to_posix_relpath(wiki_dir, new_abs)
+                if os.path.exists(new_abs) and new_abs != old_abs:
+                    manual_review.append(
+                        f"[{old_rel}] Cannot rename to [{new_rel}] because target "
+                        "already exists — resolve manually."
+                    )
+                    continue
+                moved_abs_map[old_abs] = new_abs
+                moved_slug_map[re.sub(r"\.md\Z", "", old_rel)] = re.sub(
+                    r"\.md\Z", "", new_rel
+                )
+
+        # 1b. Discover .raw/ sidecars (flat or YYYY/ partitioned) containing YYYY-MM-DD
+        raw_dir = os.path.join(dir_path, ".raw")
+        if os.path.isdir(raw_dir):
+            for walk_root, _, filenames in os.walk(raw_dir):
+                for fname in sorted(filenames):
+                    if fname.startswith("."):
+                        continue
+                    new_fname = _compact_legacy_dates_in_name(fname)
+                    if new_fname != fname:
+                        old_raw = os.path.abspath(os.path.join(walk_root, fname))
+                        new_raw = os.path.abspath(os.path.join(walk_root, new_fname))
+                        old_rel = to_posix_relpath(wiki_dir, old_raw)
+                        new_rel = to_posix_relpath(wiki_dir, new_raw)
+                        if os.path.exists(new_raw) and new_raw != old_raw:
+                            manual_review.append(
+                                f"[{old_rel}] Cannot rename raw sidecar to [{new_rel}] "
+                                "because target already exists — resolve manually."
+                            )
+                            continue
+                        moved_abs_map[old_raw] = new_raw
+                        raw_renames.append((old_raw, new_raw))
+
+    def rewrite_frontmatter_targets(yaml_text: str) -> str:
+        updated = yaml_text
+        for old_slug, new_slug in moved_slug_map.items():
+            pattern = re.compile(
+                rf'(["\'\s]|^)({re.escape(old_slug)}(?:\.md)?)(?=["\'\s,#]|\Z)'
+            )
+
+            def _repl(match: re.Match[str], ns: str = new_slug) -> str:
+                prefix = match.group(1)
+                matched = match.group(2)
+                had_ext = matched.endswith(".md")
+                return f'{prefix}{f"{ns}.md" if had_ext else ns}'
+
+            updated = pattern.sub(_repl, updated)
+        return updated
+
+    # 2. Rename .raw/ sidecars first
+    for old_raw, new_raw in raw_renames:
+        old_rel = to_posix_relpath(wiki_dir, old_raw)
+        new_rel = to_posix_relpath(wiki_dir, new_raw)
+        if not dry_run:
+            os.makedirs(os.path.dirname(new_raw), exist_ok=True)
+            os.replace(old_raw, new_raw)
+        modified_files.append(
+            {"path": new_rel, "changes": [f"renamed raw sidecar {old_rel} -> {new_rel}"]}
+        )
+
+    # 3. Rewrite all entity files (dates, IDs, frontmatter targets, body links)
+    for file_path in all_entity_files:
+        abs_file = os.path.abspath(file_path)
+        is_moved = abs_file in moved_abs_map
+        target_abs = moved_abs_map[abs_file] if is_moved else abs_file
+        old_dir = os.path.dirname(abs_file)
+        new_dir = os.path.dirname(target_abs)
+        old_rel = to_posix_relpath(wiki_dir, abs_file)
+        new_rel = to_posix_relpath(wiki_dir, target_abs)
+
+        with open(abs_file, "r", encoding="utf-8") as fh:
+            original_content = fh.read()
+        split = _split_raw_frontmatter(original_content)
+        parsed = parse_frontmatter(original_content)
+        changes: list[str] = []
+
+        if split and parsed:
+            yaml_lines = list(split["yaml_lines"])
+            fm = parsed["frontmatter"]
+            eol = split["eol"]
+
+            if is_moved:
+                new_stem = os.path.splitext(os.path.basename(target_abs))[0]
+                if yaml_value_to_str(fm.get("id")).strip() != new_stem:
+                    _replace_or_insert_yaml_field(yaml_lines, "id", f"id: {new_stem}")
+                    changes.append(f"updated id to {new_stem}")
+
+            for date_field in _MIGRATION_DATE_FIELDS:
+                raw_val = fm.get(date_field)
+                if raw_val is None:
+                    continue
+                val_str = yaml_value_to_str(raw_val).strip()
+                if is_valid_legacy_iso_date(val_str):
+                    compact = val_str.replace("-", "")
+                    _replace_or_insert_yaml_field(
+                        yaml_lines, date_field, f'{date_field}: "{compact}"'
+                    )
+                    changes.append(f'converted {date_field} "{val_str}" -> "{compact}"')
+
+            yaml_text = eol.join(yaml_lines)
+            if moved_slug_map:
+                next_yaml = rewrite_frontmatter_targets(yaml_text)
+                if next_yaml != yaml_text:
+                    yaml_text = next_yaml
+                    changes.append("updated frontmatter references to YYYYMMDD slugs")
+            body_text = split["body"]
+        else:
+            yaml_text = ""
+            body_text = original_content
+
+        if moved_abs_map:
+            def _transform_link(
+                clean_path: str,
+                _old_dir: str = old_dir,
+                _new_dir: str = new_dir,
+                _is_moved: bool = is_moved,
+            ) -> str | None:
+                resolved_old = os.path.abspath(os.path.join(_old_dir, clean_path))
+                if not is_inside_dir(wiki_dir, resolved_old):
+                    return None
+                final_abs = moved_abs_map.get(resolved_old, resolved_old)
+                if not _is_moved and resolved_old not in moved_abs_map:
+                    return None
+                return to_posix_relpath(_new_dir, final_abs)
+
+            link_result = _rewrite_markdown_links_in_body(body_text, _transform_link)
+            if link_result["changed"]:
+                body_text = link_result["body"]
+                changes.append("rewrote Markdown links to YYYYMMDD filenames")
+
+        next_body, body_dates_changed = _compact_legacy_dates_in_markdown_body(body_text)
+        if body_dates_changed:
+            body_text = next_body
+            changes.append("converted body/Timeline dates to YYYYMMDD")
+
+        if is_moved:
+            changes.insert(0, f"renamed {old_rel} -> {new_rel}")
+
+        if changes:
+            final_content = (
+                f'{split["bom"]}{split["open_fence"]}{yaml_text}'
+                f'{split["close_fence"]}{body_text}'
+                if split and parsed
+                else body_text
+            )
+            if not dry_run:
+                if is_moved:
+                    os.makedirs(new_dir, exist_ok=True)
+                    with open(target_abs, "w", encoding="utf-8") as fh:
+                        fh.write(final_content)
+                    os.unlink(abs_file)
+                else:
+                    with open(abs_file, "w", encoding="utf-8") as fh:
+                        fh.write(final_content)
+            modified_files.append(
+                {"path": new_rel if is_moved else old_rel, "changes": changes}
+            )
+
+    # 4. Update log.md dates
+    log_path = os.path.join(wiki_dir, "log.md")
+    if os.path.isfile(log_path):
+        with open(log_path, "r", encoding="utf-8") as fh:
+            log_content = fh.read()
+        next_log, log_changed = _compact_legacy_dates_in_markdown_body(log_content)
+        if log_changed:
+            if not dry_run:
+                with open(log_path, "w", encoding="utf-8") as fh:
+                    fh.write(next_log)
+            modified_files.append(
+                {"path": "log.md", "changes": ["converted log.md entry dates to YYYYMMDD"]}
+            )
+
+    return {"modifiedFiles": modified_files, "manualReview": manual_review}
+
+
+def _extract_inline_transcript_fenced_block(
+    body: str,
+) -> tuple[str, str] | None:
+    """Finds a non-placeholder fenced code block under `## Full Transcript / Raw Notes`.
+
+    Returns `(transcript_text, updated_body_placeholder_marker)` or None.
+    """
+    m = _TRANSCRIPT_HEADING_RE.search(body)
+    if not m:
+        return None
+    section_start = m.end()
+    next_h2 = _NEXT_H2_RE.search(body, section_start)
+    section_end = next_h2.start() if next_h2 else len(body)
+    section = body[section_start:section_end]
+
+    lines = section.splitlines(keepends=True)
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    fence_open_idx = -1
+    fence_close_idx = -1
+    inner_lines: list[str] = []
+
+    for idx, line in enumerate(lines):
+        stripped_nl = line.rstrip("\r\n")
+        if not in_fence:
+            fm = _FENCE_OPEN_RE.match(stripped_nl)
+            if fm:
+                in_fence = True
+                fence_char = fm.group(1)[0]
+                fence_len = len(fm.group(1))
+                fence_open_idx = idx
+        else:
+            close_re = re.compile(
+                rf"^[ ]{{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*\Z"
+            )
+            if close_re.match(stripped_nl):
+                fence_close_idx = idx
+                break
+            inner_lines.append(line)
+
+    if fence_open_idx == -1 or fence_close_idx == -1:
+        return None
+
+    transcript_text = "".join(inner_lines)
+    stripped_transcript = transcript_text.strip()
+    if not stripped_transcript or stripped_transcript.startswith("[Paste transcript"):
+        return None
+
+    return transcript_text, f"{section_start}:{section_end}:{fence_open_idx}:{fence_close_idx}"
+
+
+def _migrate_to_4_0_0_meetings_raw_year_partition(
+    wiki_dir: str,
+    *,
+    dry_run: bool = False,
+    from_version: str | None = None,
+    to_version: str | None = None,
+) -> dict[str, Any]:
+    """Migration 4.0.0 (Step 2): year-partitions chronological .raw/ sidecars and extracts inline transcripts."""
+    del from_version, to_version
+    modified_files: list[dict[str, Any]] = []
+    manual_review: list[str] = []
+    moved_raw_map: dict[str, str] = {}
+
+    # 1. Partition any flat .raw/ sidecars in meetings/ and events/ into .raw/YYYY/
+    for dir_name in sorted(YEAR_PARTITIONED_DIRS):
+        dir_path = os.path.join(wiki_dir, dir_name)
+        raw_dir = os.path.join(dir_path, ".raw")
+        if not os.path.isdir(raw_dir):
+            continue
+
+        # Map entity slug -> year folder
+        slug_to_year: dict[str, str] = {}
+        for md_file in get_all_markdown_files(dir_path):
+            rel_in_domain = to_posix_relpath(dir_path, md_file)
+            ym = re.match(r"^(\d{4})/([^/]+)\.md\Z", rel_in_domain)
+            if ym:
+                slug_to_year[ym.group(2)] = ym.group(1)
+
+        with os.scandir(raw_dir) as entries:
+            for entry in sorted(entries, key=lambda e: e.name):
+                if not entry.is_file(follow_symlinks=False) or entry.name.startswith("."):
+                    continue
+                old_abs = os.path.abspath(entry.path)
+                inferred_year: str | None = None
+                for slug, yr in slug_to_year.items():
+                    if (
+                        entry.name == slug
+                        or entry.name.startswith(f"{slug}-")
+                        or entry.name.startswith(f"{slug}.")
+                    ):
+                        inferred_year = yr
+                        break
+                if not inferred_year:
+                    yr_match = re.match(r"^(\d{4})", entry.name)
+                    if yr_match:
+                        inferred_year = yr_match.group(1)
+                if not inferred_year:
+                    manual_review.append(
+                        f"[{dir_name}/.raw/{entry.name}] Could not infer YYYY/ folder "
+                        "for flat raw sidecar — move manually."
+                    )
+                    continue
+
+                new_abs = os.path.abspath(os.path.join(raw_dir, inferred_year, entry.name))
+                old_rel = to_posix_relpath(wiki_dir, old_abs)
+                new_rel = to_posix_relpath(wiki_dir, new_abs)
+                if os.path.exists(new_abs):
+                    manual_review.append(
+                        f"[{old_rel}] Cannot move raw sidecar to [{new_rel}] because target "
+                        "already exists — resolve manually."
+                    )
+                    continue
+
+                if not dry_run:
+                    os.makedirs(os.path.dirname(new_abs), exist_ok=True)
+                    os.replace(old_abs, new_abs)
+                moved_raw_map[old_abs] = new_abs
+                modified_files.append(
+                    {"path": new_rel, "changes": [f"moved flat sidecar {old_rel} -> {new_rel}"]}
+                )
+
+    # Rewrite links pointing to any moved flat .raw/ sidecars across the wiki
+    if moved_raw_map:
+        for section in get_entity_dirs(wiki_dir):
+            for file_path in get_all_markdown_files(os.path.join(wiki_dir, section["dir"])):
+                abs_file = os.path.abspath(file_path)
+                rel_path = to_posix_relpath(wiki_dir, abs_file)
+                file_dir = os.path.dirname(abs_file)
+                with open(abs_file, "r", encoding="utf-8") as fh:
+                    original_content = fh.read()
+                split = _split_raw_frontmatter(original_content)
+                body_text = split["body"] if split else original_content
+
+                def _transform_raw_link(
+                    clean_path: str, _file_dir: str = file_dir
+                ) -> str | None:
+                    resolved = os.path.abspath(os.path.join(_file_dir, clean_path))
+                    if resolved not in moved_raw_map:
+                        return None
+                    return to_posix_relpath(_file_dir, moved_raw_map[resolved])
+
+                res = _rewrite_markdown_links_in_body(body_text, _transform_raw_link)
+                if res["changed"]:
+                    final_content = (
+                        f'{split["bom"]}{split["open_fence"]}'
+                        f'{split["eol"].join(split["yaml_lines"])}'
+                        f'{split["close_fence"]}{res["body"]}'
+                        if split
+                        else res["body"]
+                    )
+                    if not dry_run:
+                        with open(abs_file, "w", encoding="utf-8") as fh:
+                            fh.write(final_content)
+                    modified_files.append(
+                        {
+                            "path": rel_path,
+                            "changes": ["updated Markdown links to year-partitioned .raw/YYYY/ sidecar"],
+                        }
+                    )
+
+    # 2. Extract inline fenced transcripts from meetings/YYYY/*.md into meetings/.raw/YYYY/<id>.txt
+    meetings_dir = os.path.join(wiki_dir, "meetings")
+    if os.path.isdir(meetings_dir):
+        for file_path in get_all_markdown_files(meetings_dir):
+            rel_in_meetings = to_posix_relpath(meetings_dir, file_path)
+            ym = re.match(r"^(\d{4})/([^/]+)\.md\Z", rel_in_meetings)
+            if not ym:
+                continue
+            year_folder, meeting_id = ym.group(1), ym.group(2)
+            rel_path = to_posix_relpath(wiki_dir, file_path)
+
+            with open(file_path, "r", encoding="utf-8") as fh:
+                original_content = fh.read()
+            split = _split_raw_frontmatter(original_content)
+            body_text = split["body"] if split else original_content
+            eol = split["eol"] if split else "\n"
+
+            extracted = _extract_inline_transcript_fenced_block(body_text)
+            if not extracted:
+                continue
+
+            transcript_text, span_meta = extracted
+            s_start, s_end, f_open, f_close = (int(x) for x in span_meta.split(":"))
+            sidecar_abs = os.path.abspath(
+                os.path.join(meetings_dir, ".raw", year_folder, f"{meeting_id}.txt")
+            )
+            sidecar_rel = to_posix_relpath(wiki_dir, sidecar_abs)
+
+            if os.path.exists(sidecar_abs):
+                manual_review.append(
+                    f"[{rel_path}] Inline transcript found, but [{sidecar_rel}] "
+                    "already exists — reconcile manually."
+                )
+                continue
+
+            section = body_text[s_start:s_end]
+            lines = section.splitlines(keepends=True)
+            rel_link = f"../.raw/{year_folder}/{meeting_id}.txt"
+            replacement_line = f"- [Full Transcript]({rel_link}){eol}"
+            new_lines = lines[:f_open] + [replacement_line] + lines[f_close + 1 :]
+            new_body = body_text[:s_start] + "".join(new_lines) + body_text[s_end:]
+
+            final_content = (
+                f'{split["bom"]}{split["open_fence"]}'
+                f'{eol.join(split["yaml_lines"])}'
+                f'{split["close_fence"]}{new_body}'
+                if split
+                else new_body
+            )
+            if not dry_run:
+                os.makedirs(os.path.dirname(sidecar_abs), exist_ok=True)
+                with open(sidecar_abs, "w", encoding="utf-8") as fh:
+                    fh.write(transcript_text)
+                with open(file_path, "w", encoding="utf-8") as fh:
+                    fh.write(final_content)
+
+            modified_files.append(
+                {
+                    "path": rel_path,
+                    "changes": [
+                        f"extracted inline transcript to {sidecar_rel} and linked sidecar"
+                    ],
+                }
+            )
+
+    return {"modifiedFiles": modified_files, "manualReview": manual_review}
+
+
 MIGRATIONS: list[dict[str, Any]] = [
     {
         "id": "2.0.0-schema-hardening",
@@ -867,6 +1377,24 @@ MIGRATIONS: list[dict[str, Any]] = [
             "outbound/inbound relative links and frontmatter references."
         ),
         "run": _migrate_to_2_0_0_year_partition,
+    },
+    {
+        "id": "4.0.0-compact-dates-yyyymmdd",
+        "targetVersion": "4.0.0",
+        "description": (
+            "Convert all dates (frontmatter fields, Timeline entries, epistemic citations, "
+            "log.md, entity filenames/slugs, and .raw/ sidecars) from YYYY-MM-DD to YYYYMMDD."
+        ),
+        "run": _migrate_to_4_0_0_compact_dates,
+    },
+    {
+        "id": "4.0.0-meetings-raw-year-partition",
+        "targetVersion": "4.0.0",
+        "description": (
+            "Partition chronological .raw/ sidecars into .raw/YYYY/ and extract inline "
+            "meeting transcripts into meetings/.raw/YYYY/<meeting-id>.txt sidecars."
+        ),
+        "run": _migrate_to_4_0_0_meetings_raw_year_partition,
     },
 ]
 

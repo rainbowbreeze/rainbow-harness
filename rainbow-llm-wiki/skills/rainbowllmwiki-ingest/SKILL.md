@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-ingest
-version: 3.0.0
+version: 4.0.0
 description: Ingestion protocol for capturing notes, meetings, articles, events, deals, schools, projects, writing, and raw data into the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:
@@ -25,7 +25,8 @@ Guidelines for capturing raw inputs and turning them into structured knowledge i
 Always consult `${RAINBOW_WIKI_PATH}/RESOLVER.md` before creating a file. Route each incoming source as follows:
 
 1. **Meeting Transcripts & Calendar Invites**:
-   - Save synthesis, decisions, action items, `## Timeline`, and full raw transcript below `---` into `${RAINBOW_WIKI_PATH}/meetings/YYYY/YYYY-MM-DD-title.md` (year-partitioned; use `../../` for relative links to other domains).
+   - Save synthesis, decisions, action items, `## Timeline`, and a relative link to the raw transcript sidecar below `---` into `${RAINBOW_WIKI_PATH}/meetings/YYYY/YYYYMMDD-title.md` (year-partitioned; use `../../` for relative links to other domains).
+   - **Archive the raw transcript as a year-partitioned sidecar**: **move** (`mv`) the original source file into `${RAINBOW_WIKI_PATH}/meetings/.raw/YYYY/<meeting-id>.<ext>` (creating `meetings/.raw/YYYY/` if needed, e.g. `meetings/.raw/2026/20261118-sync.txt`) and link it under `## Full Transcript / Raw Notes` as `- [Full Transcript](../.raw/YYYY/<meeting-id>.<ext>)`. If the transcript was pasted directly in chat with no source file on disk, save it to `${RAINBOW_WIKI_PATH}/meetings/.raw/YYYY/<meeting-id>.txt`. Never leave a raw pointer to an external staging path outside `meetings/.raw/YYYY/`.
    - List attendees in `participants:` (automatically extracted as graph relations — do not duplicate them in `relations:`).
    - Extract attendee metadata (emails, phone numbers, affiliations, roles).
    - Trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` for all meeting attendees and referenced organizations.
@@ -48,12 +49,12 @@ Always consult `${RAINBOW_WIKI_PATH}/RESOLVER.md` before creating a file. Route 
    - If ambiguous, write to `${RAINBOW_WIKI_PATH}/inbox/slug.md` using the `inbox/README.md` template.
 8. **External Articles, Research & Bulk Snapshots**:
    - Extract core concepts into `${RAINBOW_WIKI_PATH}/concepts/` or ideas into `${RAINBOW_WIKI_PATH}/ideas/`.
-   - Store large/immutable reference snapshots or bulk exports in `${RAINBOW_WIKI_PATH}/sources/source-name-YYYY-MM-DD.md`.
+   - Store large/immutable reference snapshots or bulk exports in `${RAINBOW_WIKI_PATH}/sources/source-name-YYYYMMDD.md`.
 9. **Per-Entity Raw Dumps (vCards, API dumps, CSVs)**:
-   - Store per-person or per-company raw files in `${RAINBOW_WIKI_PATH}/people/.raw/` or `${RAINBOW_WIKI_PATH}/companies/.raw/` prefixed with `<entity-id>-`.
+   - Move per-person or per-company raw files into `${RAINBOW_WIKI_PATH}/people/.raw/` or `${RAINBOW_WIKI_PATH}/companies/.raw/` prefixed with `<entity-id>-` (and meeting transcripts into `${RAINBOW_WIKI_PATH}/meetings/.raw/YYYY/<meeting-id>.<ext>`).
    - Trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` to parse contact metadata into structured dossiers.
 10. **Conferences, Summits & Events**:
-    - Save event overview, agenda highlights, connections made, and takeaways into `${RAINBOW_WIKI_PATH}/events/YYYY/YYYY-MM-DD-event-name.md` (year-partitioned; use `../../` for relative links to other domains).
+    - Save event overview, agenda highlights, connections made, and takeaways into `${RAINBOW_WIKI_PATH}/events/YYYY/YYYYMMDD-event-name.md` (year-partitioned; use `../../` for relative links to other domains).
     - Trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` for speakers, organizers, and contacts met.
 
 ---
@@ -73,4 +74,4 @@ Always consult `${RAINBOW_WIKI_PATH}/RESOLVER.md` before creating a file. Route 
   python3 ${RAINBOW_WIKI_PATH}/.scripts/lint.py
   ```
 - [ ] Append an `INGEST` entry to `${RAINBOW_WIKI_PATH}/log.md`:
-  `- **YYYY-MM-DD** | \`INGEST\` | \`<dir>/<slug>.md\` — Concise summary of ingested source.`
+  `- **YYYYMMDD** | \`INGEST\` | \`<dir>/<slug>.md\` — Concise summary of ingested source.`

@@ -40,13 +40,13 @@ digital_animator: "people/animator-slug"
 contacts:
   - "people/contact-slug"
 patti_digitali_pavesi: true
-patti_digitali_subscribed_at: "YYYY-MM-DD"
+patti_digitali_subscribed_at: "YYYYMMDD"
 relations: # principal, digital_animator, and contacts are extracted automatically
   - target: "projects/project-slug"
     type: "organized-project"
   - target: "concepts/patti-digitali-pavesi"
     type: "manifesto-subscriber"
-updated_at: "YYYY-MM-DD"
+updated_at: "YYYYMMDD"
 ---
 
 # School Name
@@ -69,7 +69,7 @@ updated_at: "YYYY-MM-DD"
 
 ## Patti Digitali Pavesi & Digital Culture
 - **Status**: Subscribed / Not Subscribed (`patti_digitali_pavesi: true/false`)
-- **Subscription Date**: YYYY-MM-DD
+- **Subscription Date**: YYYYMMDD
 - **Local Implementation & Digital Stance**:
   - Details on smartphone guidelines, digital literacy programs, and parental involvement — *source: [Citation], confidence: medium*
 
@@ -95,5 +95,5 @@ updated_at: "YYYY-MM-DD"
 ---
 
 ## Timeline
-- **YYYY-MM-DD** | [Source Type: Source Name] — Dated, immutable evidence log entry (e.g. initial contact, workshop completed, subscription to Patti Digitali).
+- **YYYYMMDD** | [Source Type: Source Name] — Dated, immutable evidence log entry (e.g. initial contact, workshop completed, subscription to Patti Digitali).
 ```

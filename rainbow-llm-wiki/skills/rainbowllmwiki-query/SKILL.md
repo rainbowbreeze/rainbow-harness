@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-query
-version: 3.0.0
+version: 4.0.0
 description: CLI-assisted search, Compiled Truth retrieval, backlink traversal, and synthesis protocol across pure Markdown files in the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:
@@ -34,7 +34,7 @@ Always use `${RAINBOW_WIKI_PATH}/.scripts/query.py` (supports `--json` for compa
    ```bash
    python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --truth "people/ada-lovelace" --json
    ```
-   - Returns ONLY frontmatter + Compiled Truth above `---` (plus a count of Timeline events below `---`), omitting long Timelines and raw meeting transcripts. Read the full file only when historical chronology or transcript evidence is specifically needed.
+   - Returns ONLY frontmatter + Compiled Truth above `---` (plus a count of Timeline events below `---`), omitting long Timelines and links to raw meeting transcript sidecars. Read the full file (or linked `.raw/YYYY/` transcript) only when historical chronology or verbatim transcript evidence is specifically needed.
 3. **Full-Text Search Across Active Entities**:
    ```bash
    python3 ${RAINBOW_WIKI_PATH}/.scripts/query.py --search "poetic science" --json

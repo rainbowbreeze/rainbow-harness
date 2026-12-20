@@ -11,7 +11,7 @@ graph TD
         n_concepts_mece_principle_26f5e2d9["MECE Principle (Test Example)"]
     end
     subgraph sg_events["Events"]
-        n_events_2026_2026_10_12_ai_developer_summit_e6517f3d["AI Developer Summit 2026 (Test Example)"]
+        n_events_2026_20261012_ai_developer_summit_ea419755["AI Developer Summit 2026 (Test Example)"]
     end
     subgraph sg_people["People"]
         n_people_ada_lovelace_a6b76526["Ada Lovelace (Test Example)"]
@@ -21,8 +21,8 @@ graph TD
     end
     n_companies_analytical_engine_corp_44dbf882 -->|"architect"| n_people_ada_lovelace_a6b76526
     n_concepts_mece_principle_26f5e2d9 -->|"exemplar"| n_people_ada_lovelace_a6b76526
-    n_events_2026_2026_10_12_ai_developer_summit_e6517f3d -->|"sponsor"| n_companies_analytical_engine_corp_44dbf882
-    n_events_2026_2026_10_12_ai_developer_summit_e6517f3d -->|"keynote-speaker"| n_people_ada_lovelace_a6b76526
+    n_events_2026_20261012_ai_developer_summit_ea419755 -->|"sponsor"| n_companies_analytical_engine_corp_44dbf882
+    n_events_2026_20261012_ai_developer_summit_ea419755 -->|"keynote-speaker"| n_people_ada_lovelace_a6b76526
     n_people_ada_lovelace_a6b76526 -->|"founder"| n_companies_analytical_engine_corp_44dbf882
     n_projects_open_brain_f7dea148 -->|"sponsor"| n_companies_analytical_engine_corp_44dbf882
     n_projects_open_brain_f7dea148 -->|"owner"| n_people_ada_lovelace_a6b76526

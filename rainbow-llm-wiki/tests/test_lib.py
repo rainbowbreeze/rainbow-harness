@@ -29,7 +29,9 @@ from lib import (  # noqa: E402
     has_timeline_after_separator,
     has_two_layer_separator,
     is_kebab_case,
+    is_valid_compact_date,
     is_valid_iso_date,
+    is_valid_legacy_iso_date,
     normalize_phone,
     parse_frontmatter,
     resolve_relation_target,
@@ -292,16 +294,22 @@ class TestLibMarkdownAndLinks(unittest.TestCase):
 
 class TestLibValidatorsAndGraph(unittest.TestCase):
     def test_validates_real_iso_calendar_dates_and_kebab_case_ids(self) -> None:
-        self.assertTrue(is_valid_iso_date("2026-08-15"))
-        self.assertTrue(is_valid_iso_date("2024-02-29"))
-        self.assertFalse(is_valid_iso_date("2026-02-29"))
-        self.assertFalse(is_valid_iso_date("2026-02-30"))
-        self.assertFalse(is_valid_iso_date("2026-99-99"))
+        self.assertTrue(is_valid_iso_date("20260815"))
+        self.assertTrue(is_valid_iso_date("20240229"))
+        self.assertTrue(is_valid_compact_date("20261118"))
+        self.assertFalse(is_valid_iso_date("2026-08-15"))
+        self.assertFalse(is_valid_iso_date("20260229"))
+        self.assertFalse(is_valid_iso_date("20260230"))
+        self.assertFalse(is_valid_iso_date("20269999"))
         self.assertFalse(is_valid_iso_date("2026/08/15"))
-        self.assertFalse(is_valid_iso_date("2026-08-15\n"))
+        self.assertFalse(is_valid_iso_date("20260815\n"))
+
+        self.assertTrue(is_valid_legacy_iso_date("2026-08-15"))
+        self.assertFalse(is_valid_legacy_iso_date("20260815"))
+        self.assertFalse(is_valid_legacy_iso_date("2026-02-30"))
 
         self.assertTrue(is_kebab_case("ada-lovelace"))
-        self.assertTrue(is_kebab_case("2026-10-12-event"))
+        self.assertTrue(is_kebab_case("20261012-event"))
         self.assertFalse(is_kebab_case("Ada-Lovelace"))
         self.assertFalse(is_kebab_case("ada_lovelace"))
         self.assertFalse(is_kebab_case("ada lovelace"))

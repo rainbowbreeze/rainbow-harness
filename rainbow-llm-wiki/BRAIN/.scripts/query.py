@@ -36,7 +36,7 @@ from lib import (  # noqa: E402
 )
 from resolve_brain import get_wiki_dir  # noqa: E402
 
-TIMELINE_ENTRY_RE = re.compile(r"^-\s+\*\*\d{4}-\d{2}-\d{2}\*\*", re.MULTILINE)
+TIMELINE_ENTRY_RE = re.compile(r"^-\s+\*\*\d{8}\*\*", re.MULTILINE)
 
 
 def _load_graph_for_topology(wiki_dir: str) -> dict[str, Any]:

@@ -11,7 +11,7 @@ tags: [hardware, computing, pioneer]
 relations:
   - target: "people/ada-lovelace"
     type: "architect"
-updated_at: "2026-08-13"
+updated_at: "20260813"
 ---
 
 # Analytical Engine Corp (Test Example)
@@ -37,4 +37,4 @@ updated_at: "2026-08-13"
 ---
 
 ## Timeline
-- **2026-08-13** | [System Init] — Logged company profile into knowledge base.
+- **20260813** | [System Init] — Logged company profile into knowledge base.

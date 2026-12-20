@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-dedup-merge
-version: 3.0.0
+version: 4.0.0
 description: Protocol for resolving split-brain duplicate entities, repairing all inbound references, and preserving absorbed duplicates in archive
 author: Rainbowbreeze
 metadata:
@@ -29,14 +29,14 @@ When two separate files exist for the same entity in `${RAINBOW_WIKI_PATH}/` (e.
 2. **Merge Frontmatter Metadata (Deduplicated)**:
    - Merge the duplicate's `id`, `title` (if distinct), and `aliases` into the survivor's `aliases:` array (do **not** add emails or phones into `aliases`).
    - Merge and deduplicate `emails`, `phones`, `tags`, and `relations` (removing any self-relation created by the merge and omitting targets already declared in domain relation fields such as `owner`, `principal`, `digital_animator`, `contacts`, `participants`, `company` slug, or `lead_investor`).
-   - Update `updated_at` on the survivor to today's ISO date (`YYYY-MM-DD`).
+   - Update `updated_at` on the survivor to today's ISO date (`YYYYMMDD`).
 3. **Consolidate Compiled Truth (Above `---`)**:
    - Merge unique context, beliefs, contact details, and open threads from the duplicate into the survivor's Compiled Truth.
 4. **Merge Timelines (Below `---`)**:
    - Copy all entries from the duplicate's `## Timeline` into the survivor's `## Timeline`, preserving reverse-chronological order (newest at top), and prepend a merge entry:
-     `- **YYYY-MM-DD** | [Dedup Merge] — Merged duplicate \`<dir>/<dup-slug>.md\` into this canonical page.`
+     `- **YYYYMMDD** | [Dedup Merge] — Merged duplicate \`<dir>/<dup-slug>.md\` into this canonical page.`
 5. **Merge `.raw/` Sidecars (If Any)**:
-   - Check `${RAINBOW_WIKI_PATH}/<dir>/.raw/` for files prefixed with `<dup-slug>-` or `<dup-slug>.` and rename them to use `<survivor-slug>-` so no orphaned sidecars remain.
+   - Check `${RAINBOW_WIKI_PATH}/<dir>/.raw/` (or `${RAINBOW_WIKI_PATH}/<dir>/.raw/YYYY/` for chronological domains `meetings/` and `events/`) for files prefixed with `<dup-slug>-` or `<dup-slug>.` and rename them to use `<survivor-slug>` (and matching `YYYY/` folder) so no orphaned sidecars remain.
 6. **Rewrite ALL Inbound References**:
    - Locate all frontmatter references via `query.py --backlinks` AND grep across `${RAINBOW_WIKI_PATH}/` for human-readable Markdown body links (since the graph indexes frontmatter only):
      ```bash
@@ -48,8 +48,8 @@ When two separate files exist for the same entity in `${RAINBOW_WIKI_PATH}/` (e.
      - Domain slug fields (`owner`, `participants`, `principal`, `digital_animator`, `contacts`, `company`, `lead_investor`)
 7. **Move Duplicate to `archive/` (Never Delete)**:
    - Move the duplicate file into `${RAINBOW_WIKI_PATH}/archive/`.
-   - If a file with that filename already exists in `archive/`, disambiguate with a date suffix (e.g. `archive/<dup-slug>-YYYY-MM-DD.md`) and update the archived file's `id` to match its new filename.
-   - Set `status: archived` and `updated_at: "YYYY-MM-DD"` on the archived file, and prepend an archive note to its `## Timeline` referencing the survivor.
+   - If a file with that filename already exists in `archive/`, disambiguate with a date suffix (e.g. `archive/<dup-slug>-YYYYMMDD.md`) and update the archived file's `id` to match its new filename.
+   - Set `status: archived` and `updated_at: "YYYYMMDD"` on the archived file, and prepend an archive note to its `## Timeline` referencing the survivor.
 8. **Rebuild Index, Graph, Validate & Log**:
    ```bash
    python3 ${RAINBOW_WIKI_PATH}/.scripts/index.py
@@ -57,4 +57,4 @@ When two separate files exist for the same entity in `${RAINBOW_WIKI_PATH}/` (e.
    python3 ${RAINBOW_WIKI_PATH}/.scripts/lint.py
    ```
    - Append a `MERGE` record to `${RAINBOW_WIKI_PATH}/log.md`:
-     `- **YYYY-MM-DD** | \`MERGE\` | \`<dir>/<survivor-slug>.md\` — Merged duplicate \`<dir>/<dup-slug>.md\` into \`<dir>/<survivor-slug>.md\` (archived duplicate).`
+     `- **YYYYMMDD** | \`MERGE\` | \`<dir>/<survivor-slug>.md\` — Merged duplicate \`<dir>/<dup-slug>.md\` into \`<dir>/<survivor-slug>.md\` (archived duplicate).`

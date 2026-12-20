@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-maintain
-version: 3.0.0
+version: 4.0.0
 description: Knowledge base health, linting, dead link detection, version inspection, and audit protocol for the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:
@@ -35,11 +35,11 @@ python3 ${RAINBOW_WIKI_PATH}/.scripts/stats.py
 
 The automated suite verifies:
 1. **Framework Version**: Checks installed `.version` against the upstream update channel.
-2. **Frontmatter Integrity & Partitioning**: All entity files include all **8 mandatory Universal Base fields** (`type`, `id`, `title`, `aliases`, `status`, `tags`, `relations`, `updated_at`), valid binding `status` enum (`active | draft | in-progress | on-hold | closed | archived`), `type` $\leftrightarrow$ directory coherence, `YYYY/` year-partitioning for `meetings/` and `events/`, lowercase kebab-case `id`, and real calendar dates (`YYYY-MM-DD`).
+2. **Frontmatter Integrity & Partitioning**: All entity files include all **8 mandatory Universal Base fields** (`type`, `id`, `title`, `aliases`, `status`, `tags`, `relations`, `updated_at`), valid binding `status` enum (`active | draft | in-progress | on-hold | closed | archived`), `type` $\leftrightarrow$ directory coherence, `YYYY/` year-partitioning for `meetings/` and `events/`, lowercase kebab-case `id`, and real calendar dates (`YYYYMMDD`).
 3. **Strict Identifier Uniqueness**: Detects collisions across active entities for `id`, `title`, `aliases`, `emails`, and normalized `phones`.
 4. **Single Source of Truth Relations & Links**: Validates domain relation fields (`owner`, `principal`, `digital_animator`, `contacts`, `participants`, `company` slug, `lead_investor`), explicit `relations:`, and human-readable Markdown links (catching broken paths, self-references, redundant `relations:` duplicates, and path traversal escaping `${RAINBOW_WIKI_PATH}`).
 5. **Two-Layer & Timeline Compliance**: Confirms the presence of `---` followed by `## Timeline` on every active entity page.
-6. **Hygiene & Cache Checks**: Validates `.version` and `graph.json` integrity, and flags misplaced `.md` files in the wiki root, orphaned `.raw/` sidecars, and unclassified items waiting in `${RAINBOW_WIKI_PATH}/inbox/`.
+6. **Hygiene & Cache Checks**: Validates `.version` and `graph.json` integrity, and flags misplaced `.md` files in the wiki root, mispartitioned or orphaned `.raw/` sidecars, and unclassified items waiting in `${RAINBOW_WIKI_PATH}/inbox/`.
 
 ---
 
@@ -57,4 +57,4 @@ The automated suite verifies:
   ```
   Link isolated pages to their relevant projects, companies, schools, people, or concepts. *(Note: newly logged pages with outgoing links and zero incoming backlinks are normal and are not considered orphans.)*
 - **Log Maintenance Run**: Append a `MAINTAIN` entry to `${RAINBOW_WIKI_PATH}/log.md`:
-  `- **YYYY-MM-DD** | \`MAINTAIN\` | \`.\` — Completed health audit (0 lint errors; <summary of actions>).`
+  `- **YYYYMMDD** | \`MAINTAIN\` | \`.\` — Completed health audit (0 lint errors; <summary of actions>).`
