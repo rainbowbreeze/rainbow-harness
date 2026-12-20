@@ -1,7 +1,7 @@
 ---
 name: newsletter-triage
 description: "Reads unread newsletter emails from AgentMail, extracts key takeaways for each discussed topic, and generates a concise triage summary so the user can quickly decide what to read in full. Use this skill when the user or a cronjob ask to triage, summarize, review, or digest recent newsletters."
-version: 1.2.0
+version: 1.3.0
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -44,9 +44,11 @@ Use this skill when:
        ```
      - If the script exits non-zero, read `stderr` and report the failure clearly.
    - **Mailbox Access Error**: If the AgentMail MCP server is unavailable or returns an error, stop immediately and reply that you cannot access the email mailbox.
-   - **Empty Inbox**:
-     - If running as a scheduled cron job and there are no unread emails, output exactly `[SILENT]` and nothing else.
-     - If invoked interactively and there are no unread emails, output a concise message **in English** stating that there are no items to read (e.g., `No unread newsletters found.`).
+   - **Empty Inbox (No Unread Emails)**:
+     - Skip Steps 2–5 and **jump directly to Step 6**, continuing through any subsequent steps in the workflow.
+     - Once all remaining steps complete:
+       - If running as a scheduled cron job, output exactly `[SILENT]` and nothing else.
+       - If invoked interactively, output strictly **in English** (even if the user asked in Italian) the exact message `No unread newsletters found.` and nothing else.
 
 2. **Clean and Filter Content**:
    - Ignore non-editorial noise: unsubscribe footers, legal disclaimers, email headers/forwarding clutter, social media button bars, referral widgets, tracking pixels, and paid advertisements/sponsors (e.g., sections marked *"Sponsored"*, *"Ad"*, *"In partnership with"*, *"Partner"*).
@@ -106,10 +108,12 @@ Use this skill when:
   - [Key takeaway 2]
 ```
 
-5. **Post-Processing & 30-Day Cleanup**:
-   - **Run only after triage succeeds**: Perform post-processing only after all unread newsletters for the current run have been analyzed and summarized.
-   - **Mark Processed Emails as Read**: Using the AgentMail MCP server, mark every processed newsletter email as **read** (for example, by removing the `unread` label or invoking the MCP update/mark-as-read tool) so it will not be processed again on the next run.
-   - **Delete Old Emails (> 30 days)**: Check the AgentMail inbox via the MCP server, identify all emails/threads whose received date is **older than 30 days** from the current date, and delete them.
+5. **Post-Processing — Mark Processed Emails as Read**:
+   - Run this step only **after** all unread newsletters for the current run have been analyzed and summarized.
+   - Using the AgentMail MCP server, mark every processed newsletter email as **read** (for example, by removing the `unread` label or invoking the MCP update/mark-as-read tool) so it will not be processed again on the next run.
+
+6. **30-Day Cleanup**:
+   - Check the AgentMail inbox via the MCP server, identify all emails/threads whose received date is **older than 30 days** from the current date, and delete them.
    - **Preserve Recent Emails (≤ 30 days)**: Do **not** delete emails received within the last 30 days, and do not delete any email whose received date cannot be reliably determined.
 
 ## Support Files
@@ -117,7 +121,7 @@ Use this skill when:
 
 ## Cron Execution
 When running as a scheduled job:
-- If no unread newsletters are available to triage in AgentMail, respond with exactly `[SILENT]` and nothing else.
+- If no unread newsletters are available to triage in AgentMail, skip Steps 2–5, jump to Step 6 (continuing through any subsequent steps), and then respond with exactly `[SILENT]` and nothing else.
 
 ## Pitfalls & Edge Cases
 - **Spilled MCP Responses**: Never generate ad-hoc `execute_code` Python snippets to read oversized AgentMail spillover files. Always run `python3 <path-to-skill>/scripts/extract_messages.py --file ...`.
