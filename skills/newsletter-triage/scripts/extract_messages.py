@@ -47,11 +47,18 @@ WEB_VERSION_LABEL_RE: Final[re.Pattern[str]] = re.compile(
     r"open\s+in\s+(?:your\s+)?browser|"
     r"web\s+version|"
     r"vedi(?:\s+questa)?(?:\s+email)?\s+nel\s+browser|"
-    r"visualizza(?:\s+questa)?(?:\s+email)?\s+nel\s+browser|"
+    r"visualizza(?:\s+questa)?(?:\s+email)?\s+(?:nel\s+browser|online)|"
     r"leggi(?:\s+questa)?(?:\s+email)?\s+(?:nel\s+browser|online)|"
     r"apri\s+nel\s+browser|"
-    r"versione\s+web"
+    r"versione\s+(?:web|online)"
     r")\b",
+    re.IGNORECASE,
+)
+
+# URL patterns uniquely identifying provider web-version pages (e.g., MailUp /f/rnl.aspx)
+# even when the anchor text is generic (such as "clicca qui").
+WEB_VERSION_URL_RE: Final[re.Pattern[str]] = re.compile(
+    r"(/f/rnl\.aspx\b|://mailchi\.mp/|campaign-archive\.com/\?u=)",
     re.IGNORECASE,
 )
 
@@ -275,9 +282,14 @@ def extract_links_from_html(raw_html: str) -> list[ExtractedLink]:
 
 
 def _find_web_version_url(links: Sequence[ExtractedLink]) -> str:
-    """Identify the first link whose anchor text denotes a web/browser version."""
+    """Identify the first link denoting a web/browser version by anchor label or URL pattern."""
+    # Prefer explicit anchor labels first.
     for link in links:
         if link["text"] and WEB_VERSION_LABEL_RE.search(link["text"]):
+            return link["url"]
+    # Fall back to well-known provider web-version URL patterns (e.g., MailUp /f/rnl.aspx).
+    for link in links:
+        if WEB_VERSION_URL_RE.search(link["url"]):
             return link["url"]
     return ""
 

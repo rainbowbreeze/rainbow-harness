@@ -1,7 +1,7 @@
 ---
 name: newsletter-triage
 description: "Reads unread newsletter emails from AgentMail, extracts key takeaways for each discussed topic, and generates a concise triage summary so the user can quickly decide what to read in full. Use this skill when the user or a cronjob ask to triage, summarize, review, or digest recent newsletters."
-version: 1.12.0
+version: 1.12.1
 author: Rainbowbreeze
 license: MIT
 metadata:

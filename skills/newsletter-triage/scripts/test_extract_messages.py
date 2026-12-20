@@ -215,8 +215,27 @@ class TestExtractMessages(unittest.TestCase):
                 }
             ),
         )
+        mailup_file = self._write_file(
+            "call_web_mailup.txt",
+            json.dumps(
+                {
+                    "subject": "Come mai le nuvole piangono?",
+                    "from": "Metodo Daniele Novara <info@metododanielenovara.it>",
+                    "timestamp": "2026-12-20T10:00:00+01:00",
+                    "html": (
+                        "<html><body>"
+                        "<p>Se non visualizzi correttamente questa email "
+                        "<a href='https://d2c1c.emailsp.com/f/rnl.aspx/?iee=abc'>clicca qui</a></p>"
+                        "<p>Contenuto della newsletter.</p>"
+                        "</body></html>"
+                    ),
+                }
+            ),
+        )
         # Run WITHOUT --include-links to verify WEB_VERSION_URL is always surfaced.
-        result = self._run_cli("--file", str(it_file), "--file", str(en_file))
+        result = self._run_cli(
+            "--file", str(it_file), "--file", str(en_file), "--file", str(mailup_file)
+        )
         self.assertEqual(result.returncode, 0, msg=f"stderr: {result.stderr}")
         self.assertIn(
             "WEB_VERSION_URL: https://mailchi.mp/comune.pv.it/sample-issue",
@@ -224,6 +243,10 @@ class TestExtractMessages(unittest.TestCase):
         )
         self.assertIn(
             "WEB_VERSION_URL: https://example.com/issues/42",
+            result.stdout,
+        )
+        self.assertIn(
+            "WEB_VERSION_URL: https://d2c1c.emailsp.com/f/rnl.aspx/?iee=abc",
             result.stdout,
         )
         self.assertNotIn("--- LINKS ---", result.stdout)
