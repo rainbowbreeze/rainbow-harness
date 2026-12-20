@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-maintain
-version: 4.0.0
+version: 4.1.0
 description: Knowledge base health, linting, dead link detection, version inspection, and audit protocol for the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:

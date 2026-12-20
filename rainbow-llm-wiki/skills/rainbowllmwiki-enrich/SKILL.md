@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-enrich
-version: 4.0.0
+version: 4.1.0
 description: Tiered intelligence enrichment protocol for people, companies, schools, projects, deals, and events in the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:

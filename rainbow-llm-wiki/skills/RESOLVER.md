@@ -10,7 +10,7 @@
 | Intent / Trigger Phrases | Target Skill | Primary Purpose |
 |---|---|---|
 | "enrich", "who is", "update company", "update school", "new person", "research contact", "dossier" | [`${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md`](rainbowllmwiki-enrich/SKILL.md) | 7-step tiered intelligence enrichment for people, companies, schools, projects, deals & events |
-| "ingest", "capture note", "save meeting transcript", "store article", "quick capture", "inbox" | [`${WORKSPACE_ROOT}/skills/rainbowllmwiki-ingest/SKILL.md`](rainbowllmwiki-ingest/SKILL.md) | Capturing and structuring raw inputs into MECE categories |
+| "ingest", "capture note", "save meeting transcript", "store article", "ingest image/poster/flyer", "quick capture", "inbox" | [`${WORKSPACE_ROOT}/skills/rainbowllmwiki-ingest/SKILL.md`](rainbowllmwiki-ingest/SKILL.md) | Capturing and structuring raw inputs (including images, posters, and transcripts) into MECE categories |
 | "what do we know about", "search", "who is connected to", "find connections", "backlinks", "open threads" | [`${WORKSPACE_ROOT}/skills/rainbowllmwiki-query/SKILL.md`](rainbowllmwiki-query/SKILL.md) | CLI-assisted lookup, backlink traversal, and multi-file synthesis |
 | "that's wrong", "actually", "correction", "fix fact", "update wrong info" | [`${WORKSPACE_ROOT}/skills/rainbowllmwiki-correct/SKILL.md`](rainbowllmwiki-correct/SKILL.md) | Immediate user fact correction, epistemic override, and propagation |
 | "merge pages", "duplicate person", "combine entities", "same person", "dedup" | [`${WORKSPACE_ROOT}/skills/rainbowllmwiki-dedup-merge/SKILL.md`](rainbowllmwiki-dedup-merge/SKILL.md) | Merging split-brain entity pages and repairing all references |

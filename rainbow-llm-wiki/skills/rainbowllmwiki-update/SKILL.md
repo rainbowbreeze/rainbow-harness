@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-update
-version: 4.0.0
+version: 4.1.0
 description: Install or safely upgrade Rainbow LLM Wiki into the dedicated wiki directory with pinned git refs and Python 3.10+ validation
 author: Rainbowbreeze
 metadata:

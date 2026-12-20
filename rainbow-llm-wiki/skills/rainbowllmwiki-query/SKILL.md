@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-query
-version: 4.0.0
+version: 4.1.0
 description: CLI-assisted search, Compiled Truth retrieval, backlink traversal, and synthesis protocol across pure Markdown files in the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:

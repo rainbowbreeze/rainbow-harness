@@ -7,6 +7,7 @@
 ## 1. What Goes Here
 - Multi-person public or industry gatherings where the user attends, speaks, hosts, or tracks.
 - Path convention (year-partitioned): `events/YYYY/YYYYMMDD-event-name.md` (e.g. `events/2026/20261012-ai-developer-summit.md`; use `../../` for relative links to other domains).
+- Raw visual attachments / posters (year-partitioned): save/move ingested posters, flyers, or images into `events/.raw/YYYY/<event-id>[-<descriptor>].<ext>` (e.g. `events/.raw/2026/20261012-event-name-poster.jpg`) and link below `## Timeline` via `../.raw/YYYY/<filename>`.
 
 ## 2. What Does NOT Go Here
 - Specific 1:1 syncs, internal team meetings, or board calls --> [`meetings/`](../meetings/README.md).
@@ -70,4 +71,7 @@ updated_at: "YYYYMMDD"
 
 ## Timeline
 - **YYYYMMDD** | [Registration / Attendance] — Event milestone logged.
+
+## Attachments / Raw Sources
+- ![Event Poster](../.raw/2026/20261012-event-name-poster.jpg)
 ```

@@ -57,7 +57,7 @@ graph TD
    --> `deals/` (Slug: `entity-round-year.md` or `company-partner-deal.md`)
 
 5. **Is it an industry conference, developer summit, hackathon, demo day, workshop, or meetup?**
-   --> `events/YYYY/` (Path: `events/YYYY/YYYYMMDD-event-name.md`; use `../../` for cross-domain relative links)
+   --> `events/YYYY/` (Path: `events/YYYY/YYYYMMDD-event-name.md`; archive ingested posters/flyers/images in `events/.raw/YYYY/<event-id>[-<descriptor>].<ext>` and link via `../.raw/YYYY/...`; use `../../` for cross-domain relative links)
 
 6. **Is it a record, summary, action items, or transcript of a specific meeting/call?**
    --> `meetings/YYYY/` (Path: `meetings/YYYY/YYYYMMDD-topic-or-participants.md`; move raw transcript file to `meetings/.raw/YYYY/YYYYMMDD-topic-or-participants.<ext>` and link via `../.raw/YYYY/...`; use `../../` for cross-domain relative links)
@@ -119,6 +119,9 @@ When an entity or idea sits on the boundary between two directories:
 - **Sources vs. `.raw/` sidecars:**
   - Data specific to a single person or company (API payload, LinkedIn scrape) --> `people/.raw/slug-YYYYMMDD.json` or `companies/.raw/slug-YYYYMMDD.json`
   - Meeting transcripts / raw call recordings notes --> move original file to `meetings/.raw/YYYY/YYYYMMDD-title.<ext>` and link from `meetings/YYYY/YYYYMMDD-title.md`
+  - Ingested images, posters, flyers, and screenshots --> archive in the primary entity's `.raw/` folder using the compact `YYYYMMDD` date and entity-slug prefix:
+    - Chronological domains (`events/`, `meetings/`) --> `<domain>/.raw/YYYY/<entity-id>[-<descriptor>].<ext>` (linked via `../.raw/YYYY/...`)
+    - Non-chronological domains (`people/`, `schools/`, `companies/`, `projects/`, `deals/`, etc.) --> `<domain>/.raw/<entity-id>-YYYYMMDD[-<descriptor>].<ext>` (linked via `.raw/...`)
   - Multi-entity bulk datasets, chat exports, or book PDFs --> `sources/`
 
 ---
@@ -131,7 +134,7 @@ When an entity or idea sits on the boundary between two directories:
 | [`schools/`](schools/README.md) | Educational institutions, school complexes | School | `school-name-city.md` |
 | [`companies/`](companies/README.md) | Non-educational organizations, startups, VC funds | Company / Org | `company-name.md` |
 | [`deals/`](deals/README.md) | Financial rounds, investments, term sheets | Deal | `company-round-year.md` |
-| [`events/`](events/README.md) | Conferences, summits, hackathons, demo days, meetups | Event | `YYYY/YYYYMMDD-event-name.md` |
+| [`events/`](events/README.md) | Conferences, summits, hackathons, demo days, meetups | Event | `YYYY/YYYYMMDD-event-name.md` (raw in `.raw/YYYY/`) |
 | [`meetings/`](meetings/README.md) | Records, transcripts, and action items of calls | Meeting | `YYYY/YYYYMMDD-title.md` (raw in `.raw/YYYY/`) |
 | [`projects/`](projects/README.md) | Active builds with specs, repos, or owners | Project | `project-name.md` |
 | [`ideas/`](ideas/README.md) | Possibilities not yet in development | Idea | `idea-name.md` |

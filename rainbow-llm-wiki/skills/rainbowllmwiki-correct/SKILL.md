@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-correct
-version: 4.0.0
+version: 4.1.0
 description: Protocol for immediately applying direct user fact corrections, overriding epistemic inferences, and propagating changes across linked wiki pages
 author: Rainbowbreeze
 metadata:

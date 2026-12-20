@@ -45,7 +45,7 @@ Every entity page in this knowledge base is split into two distinct structural l
 ### Below the Line: Timeline (Evidence Log)
 - **Immutable**: Never delete or rewrite past timeline entries.
 - **Reverse Chronological (Prepend at Top)**: Always **prepend** new entries at the very top of `## Timeline` so the newest entry appears first.
-- **Mandatory Across All Domains**: Every entity page (including `meetings/`, `writing/`, `sources/`, `inbox/`, and `archive/`) MUST contain a `## Timeline` heading below `---`. Domains with raw attachments (such as `meetings/` transcripts moved to `meetings/.raw/YYYY/`) link them in a separate heading below `## Timeline`.
+- **Mandatory Across All Domains**: Every entity page (including `meetings/`, `writing/`, `sources/`, `inbox/`, and `archive/`) MUST contain a `## Timeline` heading below `---`. Domains with raw attachments — such as `meetings/` transcripts (`meetings/.raw/YYYY/<meeting-id>.<ext>`) or ingested images/posters/flyers (`events/.raw/YYYY/<event-id>[-<descriptor>].<ext>` for chronological domains, or `<domain>/.raw/<entity-id>-YYYYMMDD[-<descriptor>].<ext>` for non-chronological domains) — link them in a separate heading below `## Timeline` (e.g. `## Full Transcript / Raw Notes` or `## Attachments / Raw Sources`).
 - **Format**: `- **YYYYMMDD** | [Source Type: Source Description] — Clear description of what happened or what was observed.`
 
 ---

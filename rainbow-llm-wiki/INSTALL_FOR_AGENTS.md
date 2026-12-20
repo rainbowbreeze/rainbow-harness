@@ -251,7 +251,7 @@ print(v)
 ' "${PKG_DIR}/version.json")"
 
 # 2. Scaffold Core Internal Directories (.custom is left empty for user overrides and never overwritten)
-mkdir -p "${RAINBOW_WIKI_PATH}"/{.scripts,.custom,people/.raw,companies/.raw,meetings/.raw}
+mkdir -p "${RAINBOW_WIKI_PATH}"/{.scripts,.custom,people/.raw,companies/.raw,meetings/.raw,events/.raw}
 
 # 3. Dynamically Scaffold & Sync Canonical Domain Directories (README.md only — NEVER user entity files)
 for readme in "${PKG_DIR}/BRAIN"/*/README.md; do
@@ -335,7 +335,7 @@ if [ ! -f "${RAINBOW_WIKI_PATH}/log.md" ]; then
 fi
 
 if [ "${IS_FRESH_INSTALL}" = "true" ]; then
-  touch "${RAINBOW_WIKI_PATH}"/{people,companies,meetings}/.raw/.gitkeep
+  touch "${RAINBOW_WIKI_PATH}"/{people,companies,meetings,events}/.raw/.gitkeep
   [ ! -f "${RAINBOW_WIKI_PATH}/aliases.json" ] && printf "{}\n" > "${RAINBOW_WIKI_PATH}/aliases.json"
   printf -- "- **%s** | \`SYSTEM_INIT\` | \`.\` — Initialized v%s (ref: %s) at %s.\n" \
     "$(date -u +"%Y%m%d")" "${UPSTREAM_VERSION}" "${WIKI_UPSTREAM_REF}" "${RAINBOW_WIKI_PATH}" >> "${RAINBOW_WIKI_PATH}/log.md"

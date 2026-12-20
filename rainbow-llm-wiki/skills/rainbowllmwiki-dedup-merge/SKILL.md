@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-dedup-merge
-version: 4.0.0
+version: 4.1.0
 description: Protocol for resolving split-brain duplicate entities, repairing all inbound references, and preserving absorbed duplicates in archive
 author: Rainbowbreeze
 metadata:

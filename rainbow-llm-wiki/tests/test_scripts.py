@@ -319,6 +319,81 @@ class TestLintScript(unittest.TestCase):
         finally:
             shutil.rmtree(directory, ignore_errors=True)
 
+    def test_validates_ingested_image_raw_sidecars_across_domains(self) -> None:
+        """Verifies lint acceptance of .raw/ images for events (year-partitioned) and non-chronological domains."""
+        directory = create_wiki_fixture()
+        try:
+            # Create year-partitioned event and its archived poster image in events/.raw/YYYY/
+            event_year_dir = os.path.join(directory, "events", "2026")
+            event_raw_year_dir = os.path.join(directory, "events", ".raw", "2026")
+            os.makedirs(event_year_dir, exist_ok=True)
+            os.makedirs(event_raw_year_dir, exist_ok=True)
+
+            # Write dummy binary bytes representing an ingested event poster image
+            event_poster_path = os.path.join(
+                event_raw_year_dir, "20261012-ai-summit-poster.jpg"
+            )
+            with open(event_poster_path, "wb") as fh:
+                fh.write(b"\xff\xd8\xff\xe0dummy-jpeg")
+
+            # Create the corresponding event Markdown page linking the poster below ## Timeline
+            event_md_path = os.path.join(event_year_dir, "20261012-ai-summit.md")
+            with open(event_md_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    '---\ntype: event\nid: 20261012-ai-summit\ntitle: AI Summit 2026\n'
+                    'aliases: []\nstatus: active\ntags: [conference]\nrelations: []\n'
+                    'start_date: "20261012"\nend_date: "20261012"\n'
+                    'location: "Milan, IT"\nurl: "https://example.com/summit"\n'
+                    'updated_at: "20261012"\n'
+                    '---\n# AI Summit 2026\n\n> Summary.\n\n---\n\n## Timeline\n'
+                    '- **20261012** | [Poster] — Ingested event poster.\n\n'
+                    '## Attachments / Raw Sources\n'
+                    '- ![Event Poster](../.raw/2026/20261012-ai-summit-poster.jpg)\n'
+                )
+
+            # Create a non-chronological person entity and its dated image sidecar in people/.raw/
+            people_raw_dir = os.path.join(directory, "people", ".raw")
+            os.makedirs(people_raw_dir, exist_ok=True)
+            person_card_path = os.path.join(
+                people_raw_dir, "ada-lovelace-20261012-card.png"
+            )
+            with open(person_card_path, "wb") as fh:
+                fh.write(b"\x89PNG\r\n\x1a\ndummy-png")
+
+            person_md_path = os.path.join(directory, "people", "ada-lovelace.md")
+            with open(person_md_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    '---\ntype: person\nid: ada-lovelace\ntitle: Ada Lovelace\n'
+                    'aliases: []\nstatus: active\ntags: [computing]\nrelations: []\n'
+                    'updated_at: "20261012"\n'
+                    '---\n# Ada Lovelace\n\n> Pioneer.\n\n---\n\n## Timeline\n'
+                    '- **20261012** | [Business Card] — Ingested card image.\n\n'
+                    '## Attachments / Raw Sources\n'
+                    '- ![Business Card](.raw/ada-lovelace-20261012-card.png)\n'
+                )
+
+            # Both properly partitioned/named image sidecars must lint with zero errors and warnings
+            clean_res = run_lint(directory, silent=True)
+            self.assertEqual(clean_res["errors"], [])
+            self.assertEqual(clean_res["warnings"], [])
+
+            # Placing an event image flat under events/.raw/ (missing YYYY/) must trigger a lint error
+            flat_poster_path = os.path.join(
+                directory, "events", ".raw", "20261012-ai-summit-flat.jpg"
+            )
+            with open(flat_poster_path, "wb") as fh:
+                fh.write(b"\xff\xd8\xff\xe0flat-jpeg")
+
+            bad_res = run_lint(directory, silent=True)
+            err_text = "\n".join(bad_res["errors"])
+            self.assertRegex(
+                err_text, r'must be placed inside "events/\.raw/YYYY/"'
+            )
+        except OSError as exc:
+            self.fail(f"Unexpected filesystem error during image sidecar test: {exc}")
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
 
 class TestIndexGraphStatsQueryScripts(unittest.TestCase):
     def test_generates_sorted_aliases_fallbacks_unified_edges_and_queries(self) -> None:

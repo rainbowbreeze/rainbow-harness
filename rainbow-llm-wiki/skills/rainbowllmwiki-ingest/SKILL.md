@@ -1,6 +1,6 @@
 ---
 name: rainbowllmwiki-ingest
-version: 4.0.0
+version: 4.1.0
 description: Ingestion protocol for capturing notes, meetings, articles, events, deals, schools, projects, writing, and raw data into the Rainbow LLM Wiki
 author: Rainbowbreeze
 metadata:
@@ -55,7 +55,15 @@ Always consult `${RAINBOW_WIKI_PATH}/RESOLVER.md` before creating a file. Route 
    - Trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` to parse contact metadata into structured dossiers.
 10. **Conferences, Summits & Events**:
     - Save event overview, agenda highlights, connections made, and takeaways into `${RAINBOW_WIKI_PATH}/events/YYYY/YYYYMMDD-event-name.md` (year-partitioned; use `../../` for relative links to other domains).
+    - If an event poster, flyer, or visual attachment is provided, archive the original image into `${RAINBOW_WIKI_PATH}/events/.raw/YYYY/<event-id>[-<descriptor>].<ext>` (e.g. `events/.raw/2026/20261012-ai-developer-summit-poster.jpg`) and link it below `## Timeline` under `## Attachments / Raw Sources` via `../.raw/YYYY/<filename>`.
     - Trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` for speakers, organizers, and contacts met.
+11. **Images, Posters, Flyers, Screenshots & Visual Inputs (Any Domain)**:
+    - Analyze the image visually to extract structured facts (titles, dates, locations, URLs, roles, emails, phone numbers, organizations) and route the primary entity via `${RAINBOW_WIKI_PATH}/RESOLVER.md`.
+    - **Archive the original image in the primary entity's `.raw/` folder** using the canonical compact `YYYYMMDD` date and entity-slug naming convention (creating `.raw/` or `.raw/YYYY/` if needed), and link it from the entity page in a dedicated section below `## Timeline` (e.g. `## Attachments / Raw Sources`):
+      - **Chronological domains (`events/`, `meetings/`)**: save/move the image to `${RAINBOW_WIKI_PATH}/<domain>/.raw/YYYY/<entity-id>[-<descriptor>].<ext>` (where `<entity-id>` already begins with `YYYYMMDD-`, e.g. `events/.raw/2026/20261012-ai-developer-summit-poster.jpg` or `meetings/.raw/2026/20261118-sync-whiteboard.png`) and link via `../.raw/YYYY/<filename>` (e.g. `- ![Event Poster](../.raw/2026/20261012-ai-developer-summit-poster.jpg)`).
+      - **Non-chronological domains (`people/`, `schools/`, `companies/`, `projects/`, `deals/`, `concepts/`, `ideas/`, `writing/`, `sources/`, etc.)**: save/move the image to `${RAINBOW_WIKI_PATH}/<domain>/.raw/<entity-id>-YYYYMMDD[-<descriptor>].<ext>` (e.g. `people/.raw/ada-lovelace-20261012-card.jpg`, `schools/.raw/ic-corso-cavour-pavia-20261012-flyer.png`) and link via `.raw/<filename>` (e.g. `- ![Flyer](.raw/ic-corso-cavour-pavia-20261012-flyer.png)`).
+      - **Move vs. Save**: if the image exists as a local staging file on disk, **move** (`mv`) it into the target `.raw/` folder; if it was uploaded/pasted directly in chat without a local staging file, save a copy directly into the target `.raw/` folder. Never leave a relative link pointing outside `${RAINBOW_WIKI_PATH}/`.
+    - Trigger `${WORKSPACE_ROOT}/skills/rainbowllmwiki-enrich/SKILL.md` for all people, schools, companies, or organizations extracted from the image.
 
 ---
 
@@ -66,6 +74,7 @@ Always consult `${RAINBOW_WIKI_PATH}/RESOLVER.md` before creating a file. Route 
 - [ ] Include all 8 mandatory YAML frontmatter fields (`type`, `id`, `title`, `aliases`, `status` from the binding 6-value enum, `tags`, `relations`, `updated_at`).
 - [ ] Do NOT duplicate `emails`/`phones` inside `aliases`, and do NOT duplicate domain relation fields (`owner`, `principal`, `digital_animator`, `contacts`, `participants`, `company` slug, `lead_investor`) inside `relations:` — they are extracted automatically into the graph.
 - [ ] Follow Two-Layer structure: Compiled Truth above `---`, and `## Timeline` (newest entry prepended at top) below `---`.
+- [ ] If ingesting an image, poster, flyer, screenshot, or raw source file, archive it in the primary entity's `.raw/` folder (`<domain>/.raw/YYYY/<entity-id>[-<descriptor>].<ext>` for `events/` and `meetings/`; `<domain>/.raw/<entity-id>-YYYYMMDD[-<descriptor>].<ext>` for all other domains) and link it below `## Timeline`.
 - [ ] Trigger reciprocal cross-links on referenced entities when appropriate.
 - [ ] Rebuild indexes, graph, and validate:
   ```bash
