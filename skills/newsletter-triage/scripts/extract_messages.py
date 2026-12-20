@@ -32,6 +32,11 @@ IGNORED_HTML_TAGS: Final[frozenset[str]] = frozenset(
     {"script", "style", "head", "noscript", "template", "svg"}
 )
 
+# Invisible Unicode spacer/formatting characters often used as Mailchimp email preheader padding.
+INVISIBLE_SPACERS_RE: Final[re.Pattern[str]] = re.compile(
+    r"[\u034f\u200b\u200c\u200d\u2007\u2060\ufeff\u00ad]+"
+)
+
 # Block-level HTML tags that should introduce line breaks during HTML-to-text conversion.
 BLOCK_HTML_TAGS: Final[frozenset[str]] = frozenset(
     {
@@ -137,9 +142,11 @@ class _HtmlTextExtractor(HTMLParser):
 
 
 def _normalize_whitespace(text: str) -> str:
-    """Clean carriage returns, trailing spaces, and excessive consecutive blank lines."""
+    """Clean invisible spacers, carriage returns, trailing spaces, and extra blank lines."""
+    # Remove Mailchimp-style zero-width/combining preheader spacers and non-breaking spaces.
+    cleaned = INVISIBLE_SPACERS_RE.sub("", text).replace("\u00a0", " ")
     # Standardize line endings first.
-    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    normalized = cleaned.replace("\r\n", "\n").replace("\r", "\n")
     # Trim trailing whitespace on each line while preserving paragraph structure.
     lines = [re.sub(r"[ \t]+", " ", line).strip() for line in normalized.split("\n")]
     joined = "\n".join(lines)
@@ -194,19 +201,34 @@ class _HtmlLinkExtractor(HTMLParser):
             self._current_chunks = []
 
     def get_links(self) -> list[ExtractedLink]:
-        """Return deduplicated hyperlinks preserving their first appearance order."""
+        """Return deduplicated hyperlinks, merging distinct anchor labels per URL.
+
+        Merging labels (e.g., ``Headline | Scopri di più``) prevents a button
+        label from disappearing when an earlier headline link points to the same
+        article URL.
+        """
         seen_urls: dict[str, int] = {}
+        labels_by_index: list[list[str]] = []
         deduped: list[ExtractedLink] = []
+
         for link in self._links:
             url = link["url"]
+            label = link["text"]
             if url in seen_urls:
-                # Upgrade an empty label if a later occurrence has descriptive anchor text.
                 idx = seen_urls[url]
-                if not deduped[idx]["text"] and link["text"]:
-                    deduped[idx] = link
+                if label and label.casefold() not in {
+                    existing.casefold() for existing in labels_by_index[idx]
+                }:
+                    labels_by_index[idx].append(label)
+                    deduped[idx] = {
+                        "text": " | ".join(labels_by_index[idx]),
+                        "url": url,
+                    }
             else:
                 seen_urls[url] = len(deduped)
+                labels_by_index.append([label] if label else [])
                 deduped.append(link)
+
         return deduped
 
 

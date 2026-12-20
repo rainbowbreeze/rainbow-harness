@@ -142,7 +142,7 @@ class TestExtractMessages(unittest.TestCase):
         self.assertIn("[...TRUNCATED...]", result.stdout)
 
     def test_include_links_extracts_html_button_anchors(self) -> None:
-        """Extracts button anchor labels and URLs when --include-links is set."""
+        """Extracts and merges headline + button anchor labels and strips preheader spacers."""
         msg_file = self._write_file(
             "call_pavia.txt",
             json.dumps(
@@ -150,13 +150,13 @@ class TestExtractMessages(unittest.TestCase):
                     "subject": "Notizie dal Comune di Pavia",
                     "from": "Comune di Pavia <newsletter@comune.pv.it>",
                     "timestamp": "2026-12-20T07:00:00+01:00",
-                    "extractedText": "Nuova pista ciclabile\nScopri di più",
                     "html": (
                         "<html><body>"
-                        "<h2>Nuova pista ciclabile</h2>"
-                        "<a href='https://www.comune.pv.it/news/pista-ciclabile'>Scopri di più</a>"
+                        "<div>\u034f\u200c\u2007\u034f\u200c\u2007</div>"
+                        "<h3><a href='https://www.comune.pavia.it/novita/notizie/pista-ciclabile'>Nuova pista ciclabile</a></h3>"
+                        "<a href='https://www.comune.pavia.it/novita/notizie/pista-ciclabile'>Scopri di più</a>"
                         "<a href='mailto:info@comune.pv.it'>Scrivici</a>"
-                        "<a href='https://www.comune.pv.it/news/museo'><span>Scopri di più</span></a>"
+                        "<a href='https://www.comune.pavia.it/novita/avvisi/museo'><span>Scopri di più</span></a>"
                         "</body></html>"
                     ),
                 }
@@ -164,13 +164,17 @@ class TestExtractMessages(unittest.TestCase):
         )
         result = self._run_cli("--file", str(msg_file), "--include-links")
         self.assertEqual(result.returncode, 0, msg=f"stderr: {result.stderr}")
+        # Invisible Mailchimp preheader spacer characters must be stripped.
+        self.assertNotIn("\u034f", result.stdout)
+        self.assertNotIn("\u200c", result.stdout)
         self.assertIn("--- LINKS ---", result.stdout)
+        # Shared URL across headline and button merges both labels so "Scopri di più" stays visible.
         self.assertIn(
-            "- [Scopri di più] <https://www.comune.pv.it/news/pista-ciclabile>",
+            "- [Nuova pista ciclabile | Scopri di più] <https://www.comune.pavia.it/novita/notizie/pista-ciclabile>",
             result.stdout,
         )
         self.assertIn(
-            "- [Scopri di più] <https://www.comune.pv.it/news/museo>",
+            "- [Scopri di più] <https://www.comune.pavia.it/novita/avvisi/museo>",
             result.stdout,
         )
         # Non-HTTP links like mailto: must be excluded.

@@ -1,7 +1,7 @@
 ---
 name: newsletter-triage
 description: "Reads unread newsletter emails from AgentMail, extracts key takeaways for each discussed topic, and generates a concise triage summary so the user can quickly decide what to read in full. Use this skill when the user or a cronjob ask to triage, summarize, review, or digest recent newsletters."
-version: 1.4.0
+version: 1.6.0
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -122,17 +122,18 @@ Use this skill when:
 > [!IMPORTANT]
 > **Strict Scoping Rule**: Every rule below applies **exclusively** to newsletters matching the specified **Title** or **Sender**. Never apply these custom behaviors (such as opening links inside emails) to any other newsletter.
 
-### Notizie dal Comune di Pavia
-- **Match (Title)**: Subject/title equals or contains `"Notizie dal Comune di Pavia"` (case-insensitive).
+### Comune di Pavia (`Notizie dal Comune di Pavia` / `Novità dal Comune di Pavia`)
+- **Match (Title or Sender)**: Subject/title contains `"Comune di Pavia"` (e.g., `"Notizie dal Comune di Pavia"`, `"Novità dal Comune di Pavia"`, case-insensitive) OR sender is `Comune di Pavia` / `@comune.pv.it` / `@comune.pavia.it`.
 - **Special Handling**:
-  1. Do **not** stop at the short news title or brief summary shown inside the email body. Each news item in this newsletter contains only a brief headline and a `"Scopri di più"` button.
-  2. Extract the destination URL inside every `"Scopri di più"` button. If the email was read from a spillover cache file and button URLs are not visible in the plain-text body, re-run the helper script with `--include-links` to retrieve all HTML button links deterministically:
+  1. Do **not** stop at the short news title or `Descrizione breve` shown inside the email body. Depending on the issue layout, each news card provides the article link either on **both the news headline and a `"Scopri di più"` button**, or **only on the news headline itself** (with no `"Scopri di più"` button).
+  2. Extract the destination URL for every individual news item. If the email was read from a spillover cache file and the article URLs are not visible in the plain-text body, re-run the helper script with `--include-links` to retrieve all HTML anchor links deterministically:
      ```bash
      python3 <path-to-skill>/scripts/extract_messages.py --file "<spillover-file>" --include-links
      ```
-  3. Open and read the full web page for each `"Scopri di più"` link (using `web_extract` or the harness's web-fetching tool).
-  4. Analyze the full content of each fetched page and present it as one of the topics under `#### Argomenti discussi` in the newsletter's triage summary (extracting 4 to 6 concrete takeaways from the full page, including the page link wrapped in `<https://...>`).
-  5. **Fallback**: If a specific `"Scopri di più"` page fails to load (e.g., 404, timeout, or access error), do not halt the entire triage; fall back to the short headline/blurb in the email for that item and note briefly that the linked page could not be retrieved.
+     *(In `--- LINKS ---`, individual news articles appear either merged as `[Titolo Notizia | Scopri di più]`, as `[Scopri di più]`, or directly as `[Titolo Notizia]` when there is no button.)*
+  3. **Fetch only the individual news articles**: Open and read the full web page for each news item (using `web_extract` or the harness's web-fetching tool), following any Mailchimp click-tracking redirect (e.g., `list-manage.com/track/click`) to the final `comune.pavia.it` article page (typically under `/novita/notizie/...`, `/novita/avvisi/...`, `/novita/comunicati/...`, etc.). Do **not** fetch the same news item twice (headline + button), and **ignore** non-article buttons/links such as `"Vai a tutte le novità"` (`comune.pavia.it/novita`), `"Vedi email nel browser"`, the main homepage (`comune.pavia.it/`), and preference/unsubscribe links.
+  4. Analyze the full content of each fetched article page and present it as one of the topics under `#### Argomenti discussi` in the newsletter's triage summary (extracting 4 to 6 concrete takeaways from the full page, including the final canonical article URL wrapped in `<https://...>` rather than a tracking redirect URL).
+  5. **Fallback**: If a specific linked article page fails to load (e.g., 404, timeout, or access error), do not halt the entire triage; fall back to the short headline/`Descrizione breve` in the email for that item and note briefly that the linked page could not be retrieved.
 
 ## Support Files
 - `scripts/extract_messages.py`: Stdlib-only CLI helper that deterministically unwraps AgentMail MCP spillover JSON files and extracts message metadata (`SUBJECT`, `FROM`, `TIMESTAMP`), clean plain-text bodies without raw HTML bloat, and (when `--include-links` is passed) HTML button/anchor URLs.
