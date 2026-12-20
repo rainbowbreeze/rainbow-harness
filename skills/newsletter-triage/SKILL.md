@@ -1,7 +1,7 @@
 ---
 name: newsletter-triage
 description: "Reads unread newsletter emails from AgentMail, extracts key takeaways for each discussed topic, and generates a concise triage summary so the user can quickly decide what to read in full. Use this skill when the user or a cronjob ask to triage, summarize, review, or digest recent newsletters."
-version: 1.3.0
+version: 1.4.0
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -55,6 +55,7 @@ Use this skill when:
    - If a newsletter contains only promotional material or no substantive editorial topics, do not fabricate topics; state clearly in the short summary (**In breve** / **In brief**) that the email is purely promotional or has no editorial content.
 
 3. **Extract Metadata and Key Takeaways by Topic**:
+   - **Check `## Newsletter-Specific Rules` first**: Before summarizing an email, verify whether its **title** or **sender** matches any entry in `## Newsletter-Specific Rules`. If it matches, apply that rule's custom extraction steps; otherwise, summarize strictly from the email content without following external links.
    - Process **each newsletter separately** and extract:
      - **Title**: The email subject or primary issue headline (remove noise prefixes such as `Fwd:` or `Re:`).
      - **Author / Source**: Author name and newsletter/publication name when available (e.g., `Author Name — Newsletter Name`). Use the localized equivalent of `Not available` (e.g., `Non disponibile` in Italian) if neither is present.
@@ -116,8 +117,25 @@ Use this skill when:
    - Check the AgentMail inbox via the MCP server, identify all emails/threads whose received date is **older than 30 days** from the current date, and delete them.
    - **Preserve Recent Emails (≤ 30 days)**: Do **not** delete emails received within the last 30 days, and do not delete any email whose received date cannot be reliably determined.
 
+## Newsletter-Specific Rules
+
+> [!IMPORTANT]
+> **Strict Scoping Rule**: Every rule below applies **exclusively** to newsletters matching the specified **Title** or **Sender**. Never apply these custom behaviors (such as opening links inside emails) to any other newsletter.
+
+### Notizie dal Comune di Pavia
+- **Match (Title)**: Subject/title equals or contains `"Notizie dal Comune di Pavia"` (case-insensitive).
+- **Special Handling**:
+  1. Do **not** stop at the short news title or brief summary shown inside the email body. Each news item in this newsletter contains only a brief headline and a `"Scopri di più"` button.
+  2. Extract the destination URL inside every `"Scopri di più"` button. If the email was read from a spillover cache file and button URLs are not visible in the plain-text body, re-run the helper script with `--include-links` to retrieve all HTML button links deterministically:
+     ```bash
+     python3 <path-to-skill>/scripts/extract_messages.py --file "<spillover-file>" --include-links
+     ```
+  3. Open and read the full web page for each `"Scopri di più"` link (using `web_extract` or the harness's web-fetching tool).
+  4. Analyze the full content of each fetched page and present it as one of the topics under `#### Argomenti discussi` in the newsletter's triage summary (extracting 4 to 6 concrete takeaways from the full page, including the page link wrapped in `<https://...>`).
+  5. **Fallback**: If a specific `"Scopri di più"` page fails to load (e.g., 404, timeout, or access error), do not halt the entire triage; fall back to the short headline/blurb in the email for that item and note briefly that the linked page could not be retrieved.
+
 ## Support Files
-- `scripts/extract_messages.py`: Stdlib-only CLI helper that deterministically unwraps AgentMail MCP spillover JSON files and extracts message metadata (`SUBJECT`, `FROM`, `TIMESTAMP`) plus clean plain-text bodies without raw HTML bloat.
+- `scripts/extract_messages.py`: Stdlib-only CLI helper that deterministically unwraps AgentMail MCP spillover JSON files and extracts message metadata (`SUBJECT`, `FROM`, `TIMESTAMP`), clean plain-text bodies without raw HTML bloat, and (when `--include-links` is passed) HTML button/anchor URLs.
 
 ## Cron Execution
 When running as a scheduled job:

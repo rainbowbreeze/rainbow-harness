@@ -141,6 +141,41 @@ class TestExtractMessages(unittest.TestCase):
         self.assertIn("TRUNCATED: yes", result.stdout)
         self.assertIn("[...TRUNCATED...]", result.stdout)
 
+    def test_include_links_extracts_html_button_anchors(self) -> None:
+        """Extracts button anchor labels and URLs when --include-links is set."""
+        msg_file = self._write_file(
+            "call_pavia.txt",
+            json.dumps(
+                {
+                    "subject": "Notizie dal Comune di Pavia",
+                    "from": "Comune di Pavia <newsletter@comune.pv.it>",
+                    "timestamp": "2026-12-20T07:00:00+01:00",
+                    "extractedText": "Nuova pista ciclabile\nScopri di più",
+                    "html": (
+                        "<html><body>"
+                        "<h2>Nuova pista ciclabile</h2>"
+                        "<a href='https://www.comune.pv.it/news/pista-ciclabile'>Scopri di più</a>"
+                        "<a href='mailto:info@comune.pv.it'>Scrivici</a>"
+                        "<a href='https://www.comune.pv.it/news/museo'><span>Scopri di più</span></a>"
+                        "</body></html>"
+                    ),
+                }
+            ),
+        )
+        result = self._run_cli("--file", str(msg_file), "--include-links")
+        self.assertEqual(result.returncode, 0, msg=f"stderr: {result.stderr}")
+        self.assertIn("--- LINKS ---", result.stdout)
+        self.assertIn(
+            "- [Scopri di più] <https://www.comune.pv.it/news/pista-ciclabile>",
+            result.stdout,
+        )
+        self.assertIn(
+            "- [Scopri di più] <https://www.comune.pv.it/news/museo>",
+            result.stdout,
+        )
+        # Non-HTTP links like mailto: must be excluded.
+        self.assertNotIn("mailto:info@comune.pv.it", result.stdout)
+
     def test_missing_or_malformed_file_reports_error_to_stderr(self) -> None:
         """Reports clear errors to stderr and exits non-zero on invalid inputs."""
         bad_file = self._write_file("call_bad.txt", "not valid json {{{")

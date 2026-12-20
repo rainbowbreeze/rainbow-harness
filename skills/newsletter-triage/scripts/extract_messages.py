@@ -62,6 +62,13 @@ BLOCK_HTML_TAGS: Final[frozenset[str]] = frozenset(
 )
 
 
+class ExtractedLink(TypedDict):
+    """Normalized representation of a hyperlink extracted from a message."""
+
+    text: str
+    url: str
+
+
 class ExtractedMessage(TypedDict):
     """Normalized representation of a single extracted AgentMail message."""
 
@@ -75,6 +82,7 @@ class ExtractedMessage(TypedDict):
     text_length: int
     truncated: bool
     text: str
+    links: list[ExtractedLink]
 
 
 class CliArgs(argparse.Namespace):
@@ -83,6 +91,7 @@ class CliArgs(argparse.Namespace):
     file: list[str]
     output_format: OutputFormat
     max_chars: int
+    include_links: bool
 
 
 class _HtmlTextExtractor(HTMLParser):
@@ -136,6 +145,119 @@ def _normalize_whitespace(text: str) -> str:
     joined = "\n".join(lines)
     # Collapse 3 or more consecutive newlines down to a single blank line.
     return re.sub(r"\n{3,}", "\n\n", joined).strip()
+
+
+class _HtmlLinkExtractor(HTMLParser):
+    """Stdlib HTML parser that extracts HTTP(S) hyperlinks with their anchor text."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        # Track active <a> tag state while collecting its visible text.
+        self._current_href: str | None = None
+        self._current_fallback_label: str = ""
+        self._current_chunks: list[str] = []
+        self._links: list[ExtractedLink] = []
+
+    def handle_starttag(
+        self, tag: str, attrs: list[tuple[str, str | None]]
+    ) -> None:
+        lower_tag = tag.lower()
+        attr_map = {k.lower(): (v or "").strip() for k, v in attrs}
+
+        if lower_tag == "a":
+            href = attr_map.get("href", "")
+            # Keep only HTTP(S) URLs; skip mailto:, tel:, javascript:, and fragments.
+            if href.lower().startswith(("http://", "https://")):
+                self._current_href = href
+                self._current_fallback_label = (
+                    attr_map.get("aria-label") or attr_map.get("title") or ""
+                )
+                self._current_chunks = []
+        elif lower_tag == "img" and self._current_href is not None:
+            # Capture image alt text when a button is rendered as an image inside <a>.
+            alt_text = attr_map.get("alt", "")
+            if alt_text:
+                self._current_chunks.append(alt_text)
+
+    def handle_data(self, data: str) -> None:
+        if self._current_href is not None and data:
+            self._current_chunks.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() == "a" and self._current_href is not None:
+            label = re.sub(r"\s+", " ", " ".join(self._current_chunks)).strip()
+            if not label:
+                label = self._current_fallback_label
+            self._links.append({"text": label, "url": self._current_href})
+            self._current_href = None
+            self._current_fallback_label = ""
+            self._current_chunks = []
+
+    def get_links(self) -> list[ExtractedLink]:
+        """Return deduplicated hyperlinks preserving their first appearance order."""
+        seen_urls: dict[str, int] = {}
+        deduped: list[ExtractedLink] = []
+        for link in self._links:
+            url = link["url"]
+            if url in seen_urls:
+                # Upgrade an empty label if a later occurrence has descriptive anchor text.
+                idx = seen_urls[url]
+                if not deduped[idx]["text"] and link["text"]:
+                    deduped[idx] = link
+            else:
+                seen_urls[url] = len(deduped)
+                deduped.append(link)
+        return deduped
+
+
+def extract_links_from_html(raw_html: str) -> list[ExtractedLink]:
+    """Extract deduplicated HTTP(S) links and anchor labels from raw HTML."""
+    extractor = _HtmlLinkExtractor()
+    try:
+        extractor.feed(raw_html)
+        extractor.close()
+    except Exception as exc:
+        # Fail safely by warning on stderr and falling back to regex URL scanning.
+        print(
+            f"Warning: HTML link extraction encountered an issue ({exc}); using regex fallback.",
+            file=sys.stderr,
+        )
+        urls = re.findall(r"https?://[^\s\"'<>]+", raw_html)
+        seen: set[str] = set()
+        fallback_links: list[ExtractedLink] = []
+        for url in urls:
+            if url not in seen:
+                seen.add(url)
+                fallback_links.append({"text": "", "url": url})
+        return fallback_links
+    return extractor.get_links()
+
+
+def _extract_links(data: dict[str, object]) -> list[ExtractedLink]:
+    """Extract links preferring HTML fields (for buttons/anchors), with plain-text fallback."""
+    for key in ("extractedHtml", "extracted_html", "html"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            links = extract_links_from_html(value)
+            if links:
+                return links
+
+    # Fall back to scanning URLs in plain-text fields when no HTML payload exists.
+    for key in ("extractedText", "extracted_text", "text", "body"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            urls = re.findall(r"https?://[^\s\"'<>)\]]+", value)
+            seen: set[str] = set()
+            text_links: list[ExtractedLink] = []
+            for url in urls:
+                cleaned = url.rstrip(".,;:")
+                if cleaned not in seen:
+                    seen.add(cleaned)
+                    text_links.append({"text": "", "url": cleaned})
+            if text_links:
+                return text_links
+
+    return []
 
 
 def html_to_text(raw_html: str) -> str:
@@ -289,7 +411,9 @@ def _extract_body(data: dict[str, object]) -> tuple[str, str]:
     return "", "empty"
 
 
-def extract_from_file(file_path: Path, max_chars: int) -> list[ExtractedMessage]:
+def extract_from_file(
+    file_path: Path, max_chars: int, include_links: bool = False
+) -> list[ExtractedMessage]:
     """Read a spillover file and extract all normalized messages contained in it."""
     try:
         raw_content = file_path.read_text(encoding="utf-8")
@@ -321,6 +445,8 @@ def extract_from_file(file_path: Path, max_chars: int) -> list[ExtractedMessage]
         if not sender:
             sender = _format_sender(msg.get("sender"))
 
+        links = _extract_links(msg) if include_links else []
+
         extracted.append(
             {
                 "source_file": str(file_path),
@@ -343,13 +469,16 @@ def extract_from_file(file_path: Path, max_chars: int) -> list[ExtractedMessage]
                 "text_length": original_length,
                 "truncated": truncated,
                 "text": body_text,
+                "links": links,
             }
         )
 
     return extracted
 
 
-def format_text_output(messages: Sequence[ExtractedMessage]) -> str:
+def format_text_output(
+    messages: Sequence[ExtractedMessage], include_links: bool = False
+) -> str:
     """Render extracted messages into a clean plain-text block for LLM analysis."""
     blocks: list[str] = []
     for index, msg in enumerate(messages, start=1):
@@ -368,6 +497,16 @@ def format_text_output(messages: Sequence[ExtractedMessage]) -> str:
             "--- BODY ---",
             msg["text"] if msg["text"] else "[EMPTY BODY]",
         ]
+        if include_links:
+            lines.append("--- LINKS ---")
+            if msg["links"]:
+                for link in msg["links"]:
+                    if link["text"]:
+                        lines.append(f"- [{link['text']}] <{link['url']}>")
+                    else:
+                        lines.append(f"- <{link['url']}>")
+            else:
+                lines.append("[NO LINKS FOUND]")
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
 
@@ -402,6 +541,15 @@ def build_parser() -> argparse.ArgumentParser:
             "default: 0)."
         ),
     )
+    parser.add_argument(
+        "--include-links",
+        action="store_true",
+        default=False,
+        help=(
+            "Also extract anchor text and URLs from HTML/text (useful for "
+            "newsletter-specific rules that require opening button links)."
+        ),
+    )
     return parser
 
 
@@ -421,7 +569,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     for raw_path in args.file:
         path = Path(raw_path)
         try:
-            all_messages.extend(extract_from_file(path, max_chars=args.max_chars))
+            all_messages.extend(
+                extract_from_file(
+                    path,
+                    max_chars=args.max_chars,
+                    include_links=args.include_links,
+                )
+            )
         except (RuntimeError, ValueError) as exc:
             errors.append(str(exc))
 
@@ -434,7 +588,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.output_format == "json":
             print(json.dumps(all_messages, indent=2, ensure_ascii=False))
         else:
-            print(format_text_output(all_messages))
+            print(format_text_output(all_messages, include_links=args.include_links))
 
     # Return non-zero if any input file failed to parse.
     return 1 if errors else 0
