@@ -156,6 +156,9 @@ commands = [
   # Install necessary packages for STT and TTS
   "pm install --extra stt-whisper",
   "pm install --extra piper",
+  # Configure AgentMail MCP server
+  "config set mcp_servers.agentmail.url \"https://mcp.agentmail.to/mcp\"",
+  "config set mcp_servers.agentmail.headers.x-api-key '${AGENTMAIL_API_KEY}'",
 ]
 
 [targets."samantha"]
