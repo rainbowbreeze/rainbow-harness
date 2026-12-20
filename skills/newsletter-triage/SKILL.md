@@ -1,7 +1,7 @@
 ---
 name: newsletter-triage
 description: "Reads unread newsletter emails from AgentMail, extracts key takeaways for each discussed topic, and generates a concise triage summary so the user can quickly decide what to read in full. Use this skill when the user or a cronjob ask to triage, summarize, review, or digest recent newsletters."
-version: 1.0.0
+version: 1.2.0
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -20,7 +20,7 @@ required_environment_variables:
 This skill reads unread newsletter emails from an AgentMail inbox, extracts the key takeaways for every discussed topic, and produces a scannable triage summary (including title, arrival date, and author/sender) so the user can decide at a glance which newsletters are worth reading in full.
 
 ## Dependencies
-- Requires the **AgentMail MCP server** configured in the harness (authenticated via `${AGENTMAIL_API_KEY}`) to list, read, and delete emails.
+- Requires the **AgentMail MCP server** configured in the harness (authenticated via `${AGENTMAIL_API_KEY}`) to list, read, mark as read, and delete emails.
 - If the AgentMail MCP server or its tools are unavailable, stop immediately and report to the user that you cannot access the email mailbox.
 
 ## Trigger
@@ -33,6 +33,16 @@ Use this skill when:
 1. **Retrieve Unread Newsletters from AgentMail**:
    - Use the configured **AgentMail MCP server** to read all **unread emails** from AgentMail.
    - Fetch the **full content/body** of each unread message (do not rely solely on list previews or snippets) along with its metadata (subject, sender, received timestamp).
+   - **Handling Oversized / Spilled MCP Responses (Deterministic Script)**:
+     - Newsletter HTML payloads frequently exceed tool-output size limits and are written by Hermes to local spillover cache files (e.g., `.../spillover/call_*.txt`).
+     - **Do NOT use `execute_code` or write ad-hoc inline Python scripts** to read those spillover files.
+     - Always extract metadata and clean body text deterministically with the bundled stdlib-only script `scripts/extract_messages.py` (dynamically resolving `<path-to-skill>` relative to the installed skill directory):
+       ```bash
+       python3 <path-to-skill>/scripts/extract_messages.py \
+         --file "<spillover-file-1>" \
+         --file "<spillover-file-2>"
+       ```
+     - If the script exits non-zero, read `stderr` and report the failure clearly.
    - **Mailbox Access Error**: If the AgentMail MCP server is unavailable or returns an error, stop immediately and reply that you cannot access the email mailbox.
    - **Empty Inbox**:
      - If running as a scheduled cron job and there are no unread emails, output exactly `[SILENT]` and nothing else.
@@ -55,7 +65,11 @@ Use this skill when:
    - When including a useful external URL, always wrap it in angle brackets (e.g., `<https://example.com>`) to suppress chat link previews, and remove obvious tracking query parameters (like `utm_*`) when safe.
 
 4. **Output the Triage Summary (MATCH ORIGINAL LANGUAGE)**:
-   - **Preserve the newsletter's original language**: write every part of a newsletter's summary — including all list field names, headings, missing-value placeholders (`Non disponibile` vs. `Not available`), and bullet points — in the **same language as the source newsletter** (Italian newsletter → Italian list labels and text; English newsletter → English list labels and text). When triaging multiple newsletters in different languages, adapt each block independently to its own language.
+   - **Strictly match each newsletter's own language (ignore the prompt language)**: Determine the output language exclusively from the body text of **that individual newsletter**, completely ignoring whether the user invoked this skill in Italian, English, or another language.
+   - **Zero language mixing within a newsletter block**: Write **every part** of a newsletter's block — all Markdown field labels, headings, missing-value placeholders (`Non disponibile` vs. `Not available`), topic names, short summary, and bullet points — in the **same language as that newsletter**:
+     - **Italian newsletter** → 100% Italian (`Autore / Fonte`, `Data di arrivo`, `In breve`, `Argomenti discussi`, `Non disponibile`, Italian bullets).
+     - **English newsletter** → 100% English (`Author / Source`, `Received`, `In brief`, `Topics Discussed`, `Not available`, English bullets).
+     - **Mixed-language inbox**: Adapt each newsletter block independently to its own source language (keep only proper nouns, brand/product names, and standard technical terms unchanged).
    - **Omit all conversational filler**: do not add introductory greetings, explanations, or closing prompts.
    - Separate multiple newsletters with a horizontal rule (`---`).
    - Strictly follow the localized Markdown template matching each newsletter's language (for languages other than Italian or English, translate all field labels and headings naturally into that newsletter's language):
@@ -93,17 +107,23 @@ Use this skill when:
 ```
 
 5. **Post-Processing & 30-Day Cleanup**:
-   - **Run only after triage succeeds**: Perform cleanup only after all unread newsletters for the current run have been analyzed and summarized.
+   - **Run only after triage succeeds**: Perform post-processing only after all unread newsletters for the current run have been analyzed and summarized.
+   - **Mark Processed Emails as Read**: Using the AgentMail MCP server, mark every processed newsletter email as **read** (for example, by removing the `unread` label or invoking the MCP update/mark-as-read tool) so it will not be processed again on the next run.
    - **Delete Old Emails (> 30 days)**: Check the AgentMail inbox via the MCP server, identify all emails/threads whose received date is **older than 30 days** from the current date, and delete them.
-   - **Preserve Recent Emails (≤ 30 days)**: Do **not** delete emails received within the last 30 days, and do not delete any email whose received date cannot be reliably determined. Do not apply extra labels or other modifications to recent processed emails unless explicitly requested.
+   - **Preserve Recent Emails (≤ 30 days)**: Do **not** delete emails received within the last 30 days, and do not delete any email whose received date cannot be reliably determined.
+
+## Support Files
+- `scripts/extract_messages.py`: Stdlib-only CLI helper that deterministically unwraps AgentMail MCP spillover JSON files and extracts message metadata (`SUBJECT`, `FROM`, `TIMESTAMP`) plus clean plain-text bodies without raw HTML bloat.
 
 ## Cron Execution
 When running as a scheduled job:
 - If no unread newsletters are available to triage in AgentMail, respond with exactly `[SILENT]` and nothing else.
 
 ## Pitfalls & Edge Cases
+- **Spilled MCP Responses**: Never generate ad-hoc `execute_code` Python snippets to read oversized AgentMail spillover files. Always run `python3 <path-to-skill>/scripts/extract_messages.py --file ...`.
+- **Language Leakage from User Prompt**: Never summarize an English newsletter in Italian just because the user triggered the skill in Italian (and never summarize an Italian newsletter in English just because the prompt or skill instructions are in English). Both the summary text and every template label (`Autore / Fonte` vs. `Author / Source`, `Argomenti discussi` vs. `Topics Discussed`, etc.) must strictly match that newsletter's original language.
 - **Snippets vs. Full Message Body**: Listing messages via AgentMail often returns only short snippets; always fetch the full email body for every unread message before summarizing.
-- **Safe 30-Day Deletion**: Always compare the email's received timestamp against the current date before deleting, and execute deletion only after the triage summary is complete to prevent data loss on partial failures.
+- **Safe Post-Processing & 30-Day Deletion**: Mark processed emails as read and delete emails older than 30 days only after the triage summary is complete to prevent losing unread state or data on partial failures. Always compare the email's received timestamp against the current date before deleting.
 - **Never Guess Missing Metadata**: If arrival date or author/sender cannot be determined from the email text or metadata, write the localized equivalent of `Not available` (e.g., `Non disponibile` in Italian) rather than inventing a value.
 - **Anti-Spam Link Previews**: Never emit bare URLs or standard `[text](url)` links that trigger bulky chat previews in Discord, Slack, or Telegram. Always wrap URLs in angle brackets (`<https://...>`).
 - **Sponsor Disguised as Content**: Many newsletters format paid placements identically to editorial blocks; check for sponsorship markers before including a section under the topics list.
