@@ -1,7 +1,7 @@
 ---
 name: newsletter-triage
 description: "Reads unread newsletter emails from AgentMail, extracts key takeaways for each discussed topic, and generates a concise triage summary so the user can quickly decide what to read in full. Use this skill when the user or a cronjob ask to triage, summarize, review, or digest recent newsletters."
-version: 1.6.0
+version: 1.9.0
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -60,34 +60,37 @@ Use this skill when:
      - **Title**: The email subject or primary issue headline (remove noise prefixes such as `Fwd:` or `Re:`).
      - **Author / Source**: Author name and newsletter/publication name when available (e.g., `Author Name — Newsletter Name`). Use the localized equivalent of `Not available` (e.g., `Non disponibile` in Italian) if neither is present.
      - **Received Date**: Arrival/sent timestamp in `YYYY-MM-DD HH:MM` format (or `YYYY-MM-DD` if the time is unavailable). Use the localized equivalent of `Not available` (e.g., `Non disponibile` in Italian) if missing from the input.
+     - **Web Version Link (Optional)**: Look for a "view in browser" / "read online" / "vedi email nel browser" / "versione web" link (also surfaced automatically as `WEB_VERSION_URL` by `scripts/extract_messages.py`). If present, include it in the header so the user can open and read the full newsletter; if absent, omit that line completely.
    - Identify every distinct editorial **topic** discussed in the newsletter, preserving its logical flow.
    - For each topic, extract **4 to 6 concrete, high-signal bullet points**:
      - Capture concrete facts, numbers, announcements, core arguments, or practical takeaways.
      - Avoid vague meta-descriptions (e.g., write *"The author argues that X cuts costs by 30% via Y"* instead of *"Discusses costs"*).
    - For roundup/link-aggregator newsletters with many brief links, group items by theme under coherent topics and keep 1 concise bullet per notable item.
-   - When including a useful external URL, always wrap it in angle brackets (e.g., `<https://example.com>`) to suppress chat link previews, and remove obvious tracking query parameters (like `utm_*`) when safe.
+   - **Always include clickable source links when available**: Whenever a news item, event, or topic has a direct article/event URL, include it cleanly wrapped in angle brackets (e.g., `<https://example.com>`) so the user can click through for details while suppressing chat link previews. Remove obvious tracking query parameters (like `utm_*`) when safe.
 
 4. **Output the Triage Summary (MATCH ORIGINAL LANGUAGE)**:
    - **Strictly match each newsletter's own language (ignore the prompt language)**: Determine the output language exclusively from the body text of **that individual newsletter**, completely ignoring whether the user invoked this skill in Italian, English, or another language.
    - **Zero language mixing within a newsletter block**: Write **every part** of a newsletter's block — all Markdown field labels, headings, missing-value placeholders (`Non disponibile` vs. `Not available`), topic names, short summary, and bullet points — in the **same language as that newsletter**:
-     - **Italian newsletter** → 100% Italian (`Autore / Fonte`, `Data di arrivo`, `In breve`, `Argomenti discussi`, `Non disponibile`, Italian bullets).
-     - **English newsletter** → 100% English (`Author / Source`, `Received`, `In brief`, `Topics Discussed`, `Not available`, English bullets).
+     - **Italian newsletter** → 100% Italian (`Autore / Fonte`, `Data di arrivo`, `Versione web`, `In breve`, `Argomenti discussi`, `Non disponibile`, Italian bullets).
+     - **English newsletter** → 100% English (`Author / Source`, `Received`, `Web version`, `In brief`, `Topics Discussed`, `Not available`, English bullets).
      - **Mixed-language inbox**: Adapt each newsletter block independently to its own source language (keep only proper nouns, brand/product names, and standard technical terms unchanged).
    - **Omit all conversational filler**: do not add introductory greetings, explanations, or closing prompts.
    - Separate multiple newsletters with a horizontal rule (`---`).
-   - Strictly follow the localized Markdown template matching each newsletter's language (for languages other than Italian or English, translate all field labels and headings naturally into that newsletter's language):
+   - Strictly follow the localized Markdown template matching each newsletter's language (for languages other than Italian or English, translate all field labels and headings naturally into that newsletter's language; omit the `Versione web` / `Web version` line if the newsletter has no web-version URL):
 
    **Italian newsletter template:**
 ```markdown
 ### [Titolo della Newsletter]
 - **Autore / Fonte:** [Nome Autore — Nome Newsletter]
 - **Data di arrivo:** [YYYY-MM-DD HH:MM]
+- **Versione web:** <[URL versione web, se presente]>
 - **In breve:** [1–2 frasi dirette per valutare a colpo d'occhio se leggerla per intero]
 
 #### Argomenti discussi
 - **[Argomento 1]**
   - [Punto saliente 1]
   - [Punto saliente 2]
+  - **Link:** <[URL articolo/evento, se disponibile]>
 - **[Argomento 2]**
   - [Punto saliente 1]
   - [Punto saliente 2]
@@ -98,12 +101,14 @@ Use this skill when:
 ### [Newsletter Title]
 - **Author / Source:** [Author Name — Newsletter Name]
 - **Received:** [YYYY-MM-DD HH:MM]
+- **Web version:** <[Web version URL, if present]>
 - **In brief:** [1–2 direct sentences to judge at a glance whether the issue is worth reading in full]
 
 #### Topics Discussed
 - **[Topic 1]**
   - [Key takeaway 1]
   - [Key takeaway 2]
+  - **Link:** <[Article/event URL, if available]>
 - **[Topic 2]**
   - [Key takeaway 1]
   - [Key takeaway 2]
@@ -123,7 +128,7 @@ Use this skill when:
 > **Strict Scoping Rule**: Every rule below applies **exclusively** to newsletters matching the specified **Title** or **Sender**. Never apply these custom behaviors (such as opening links inside emails) to any other newsletter.
 
 ### Comune di Pavia (`Notizie dal Comune di Pavia` / `Novità dal Comune di Pavia`)
-- **Match (Title or Sender)**: Subject/title contains `"Comune di Pavia"` (e.g., `"Notizie dal Comune di Pavia"`, `"Novità dal Comune di Pavia"`, case-insensitive) OR sender is `Comune di Pavia` / `@comune.pv.it` / `@comune.pavia.it`.
+- **Match (Title)**: Subject/title contains `"Notizie dal Comune di Pavia"` or `"Novità dal Comune di Pavia"` (case-insensitive). *(Do not match by sender alone, so this rule never triggers on `La newsletter di ViviPavia`.)*
 - **Special Handling**:
   1. Do **not** stop at the short news title or `Descrizione breve` shown inside the email body. Depending on the issue layout, each news card provides the article link either on **both the news headline and a `"Scopri di più"` button**, or **only on the news headline itself** (with no `"Scopri di più"` button).
   2. Extract the destination URL for every individual news item. If the email was read from a spillover cache file and the article URLs are not visible in the plain-text body, re-run the helper script with `--include-links` to retrieve all HTML anchor links deterministically:
@@ -131,12 +136,26 @@ Use this skill when:
      python3 <path-to-skill>/scripts/extract_messages.py --file "<spillover-file>" --include-links
      ```
      *(In `--- LINKS ---`, individual news articles appear either merged as `[Titolo Notizia | Scopri di più]`, as `[Scopri di più]`, or directly as `[Titolo Notizia]` when there is no button.)*
-  3. **Fetch only the individual news articles**: Open and read the full web page for each news item (using `web_extract` or the harness's web-fetching tool), following any Mailchimp click-tracking redirect (e.g., `list-manage.com/track/click`) to the final `comune.pavia.it` article page (typically under `/novita/notizie/...`, `/novita/avvisi/...`, `/novita/comunicati/...`, etc.). Do **not** fetch the same news item twice (headline + button), and **ignore** non-article buttons/links such as `"Vai a tutte le novità"` (`comune.pavia.it/novita`), `"Vedi email nel browser"`, the main homepage (`comune.pavia.it/`), and preference/unsubscribe links.
-  4. Analyze the full content of each fetched article page and present it as one of the topics under `#### Argomenti discussi` in the newsletter's triage summary (extracting 4 to 6 concrete takeaways from the full page, including the final canonical article URL wrapped in `<https://...>` rather than a tracking redirect URL).
-  5. **Fallback**: If a specific linked article page fails to load (e.g., 404, timeout, or access error), do not halt the entire triage; fall back to the short headline/`Descrizione breve` in the email for that item and note briefly that the linked page could not be retrieved.
+  3. **Fetch only the individual news articles**: Open and read the full web page for each news item (using `web_extract` or the harness's web-fetching tool), following any Mailchimp click-tracking redirect (e.g., `list-manage.com/track/click`) to the final `comune.pavia.it` article page (typically under `/novita/notizie/...`, `/novita/avvisi/...`, `/novita/comunicati/...`, etc.). Do **not** fetch the same news item twice (headline + button), and do **not** fetch non-article links such as `"Vai a tutte le novità"` (`comune.pavia.it/novita`), `"Vedi email nel browser"` (use it only for the `Versione web` metadata field), the main homepage (`comune.pavia.it/`), or preference/unsubscribe links.
+  4. Analyze the full content of each fetched article page and present it as one of the topics under `#### Argomenti discussi` in the newsletter's triage summary (extracting 4 to 6 concrete takeaways from the full page, and **always** reporting the clickable final canonical article URL wrapped in `<https://...>` rather than a tracking redirect URL).
+  5. **Fallback**: If a specific linked article page fails to load (e.g., 404, timeout, or access error), do not halt the entire triage; fall back to the short headline/`Descrizione breve` in the email for that item, include its `<URL>`, and note briefly that the linked page could not be retrieved.
+
+### La newsletter di ViviPavia
+- **Match (Title)**: Subject/title contains `"ViviPavia"` (case-insensitive).
+- **Special Handling**:
+  1. **Extract all event URLs**: Do **not** stop at the `Descrizione breve` shown inside the email body. Extract the destination URL for every event card (`[Titolo | Scopri di più]`, `[Scopri di più]`, or `[Titolo]`). If the email was read from a spillover cache file and event URLs are not visible in the plain-text body, re-run the helper script with `--include-links`:
+     ```bash
+     python3 <path-to-skill>/scripts/extract_messages.py --file "<spillover-file>" --include-links
+     ```
+     Do **not** treat non-event links/buttons as events (`"Vai a tutti gli eventi"`, `"Vedi email nel browser"` — use it only for the `Versione web` metadata field — the homepage `comune.pavia.it/`, and preference/unsubscribe links).
+  2. **Open and read every event page**: For each event (you may skip fetching pages for events whose end date has already passed relative to the current date), open and read the full web page using `web_extract` (or the harness's web-fetching tool), following any Mailchimp click-tracking redirect (e.g., `list-manage.com/track/click`) to the final `comune.pavia.it/vivere-comune/eventi/...` page. Do **not** fetch the same event twice (headline + button). Extract key practical details from the full page: **luogo (`Dove`)**, **costo (`Costo` / gratuito)**, target audience (`A chi è rivolto`), and main program highlights.
+  3. **Sort chronologically by date**: Under `#### Argomenti discussi`, list all events **strictly in chronological order by start date** (and by start time within the same day). Group single-day events under their date heading (e.g., `**17 Dicembre 2026**`, `**18 Dicembre 2026**`) in ascending chronological order, and group multi-day/ongoing exhibitions or festivals under `**Eventi in corso e su più giorni**` also sorted chronologically by start date.
+  4. **Compact enriched format (1–2 lines per event)** (overrides the standard 4–6 bullets per topic): For each event, write a concise Italian bullet including title, category, date/time, location, cost (when specified), key details from the full page, and **always** include the clickable final canonical URL wrapped in `<...>`:
+     - `**[Titolo evento]** (*[Categoria]*, [Quando/Orario] — *[Luogo]*, *[Costo]*) — [1–2 frasi con i dettagli salienti dalla pagina]. <[URL]>`
+  5. **Fallback**: If an event page returns `"Accesso negato"` (typical on `comune.pavia.it` once an event expires), 404, timeout, or another fetch error, do not halt the triage; fall back to the `Descrizione breve` from the email for that event, keep its `<URL>`, and note briefly that the detail page was unavailable.
 
 ## Support Files
-- `scripts/extract_messages.py`: Stdlib-only CLI helper that deterministically unwraps AgentMail MCP spillover JSON files and extracts message metadata (`SUBJECT`, `FROM`, `TIMESTAMP`), clean plain-text bodies without raw HTML bloat, and (when `--include-links` is passed) HTML button/anchor URLs.
+- `scripts/extract_messages.py`: Stdlib-only CLI helper that deterministically unwraps AgentMail MCP spillover JSON files and extracts message metadata (`SUBJECT`, `FROM`, `TIMESTAMP`, `WEB_VERSION_URL`), clean plain-text bodies without raw HTML bloat, and (when `--include-links` is passed) HTML button/anchor URLs.
 
 ## Cron Execution
 When running as a scheduled job:

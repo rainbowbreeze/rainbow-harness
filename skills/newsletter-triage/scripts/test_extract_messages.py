@@ -180,6 +180,54 @@ class TestExtractMessages(unittest.TestCase):
         # Non-HTTP links like mailto: must be excluded.
         self.assertNotIn("mailto:info@comune.pv.it", result.stdout)
 
+    def test_web_version_url_detected_without_include_links(self) -> None:
+        """Detects Italian and English 'view in browser' web version links automatically."""
+        it_file = self._write_file(
+            "call_web_it.txt",
+            json.dumps(
+                {
+                    "subject": "Notizie dal Comune di Pavia",
+                    "from": "Comune di Pavia <newsletter@comune.pv.it>",
+                    "timestamp": "2026-12-20T08:00:00+01:00",
+                    "extractedText": "Testo breve",
+                    "html": (
+                        "<html><body>"
+                        "<a href='https://mailchi.mp/comune.pv.it/sample-issue'>Vedi email nel browser</a>"
+                        "<p>Testo breve</p>"
+                        "</body></html>"
+                    ),
+                }
+            ),
+        )
+        en_file = self._write_file(
+            "call_web_en.txt",
+            json.dumps(
+                {
+                    "subject": "Tech Dispatch",
+                    "from": "editor@example.com",
+                    "timestamp": "2026-12-20T09:00:00Z",
+                    "html": (
+                        "<html><body>"
+                        "<a href='https://example.com/issues/42'>View this email in your browser</a>"
+                        "<p>Article summary.</p>"
+                        "</body></html>"
+                    ),
+                }
+            ),
+        )
+        # Run WITHOUT --include-links to verify WEB_VERSION_URL is always surfaced.
+        result = self._run_cli("--file", str(it_file), "--file", str(en_file))
+        self.assertEqual(result.returncode, 0, msg=f"stderr: {result.stderr}")
+        self.assertIn(
+            "WEB_VERSION_URL: https://mailchi.mp/comune.pv.it/sample-issue",
+            result.stdout,
+        )
+        self.assertIn(
+            "WEB_VERSION_URL: https://example.com/issues/42",
+            result.stdout,
+        )
+        self.assertNotIn("--- LINKS ---", result.stdout)
+
     def test_missing_or_malformed_file_reports_error_to_stderr(self) -> None:
         """Reports clear errors to stderr and exits non-zero on invalid inputs."""
         bad_file = self._write_file("call_bad.txt", "not valid json {{{")

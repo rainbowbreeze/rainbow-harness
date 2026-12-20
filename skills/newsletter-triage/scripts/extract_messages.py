@@ -37,6 +37,24 @@ INVISIBLE_SPACERS_RE: Final[re.Pattern[str]] = re.compile(
     r"[\u034f\u200b\u200c\u200d\u2007\u2060\ufeff\u00ad]+"
 )
 
+# Anchor text patterns identifying a newsletter's "view in browser" / web version link.
+WEB_VERSION_LABEL_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b("
+    r"view(?:\s+this)?(?:\s+email)?\s+in\s+(?:your\s+)?browser|"
+    r"view\s+online|"
+    r"read\s+online|"
+    r"read\s+(?:in\s+(?:your\s+)?browser|on\s+the\s+web)|"
+    r"open\s+in\s+(?:your\s+)?browser|"
+    r"web\s+version|"
+    r"vedi(?:\s+questa)?(?:\s+email)?\s+nel\s+browser|"
+    r"visualizza(?:\s+questa)?(?:\s+email)?\s+nel\s+browser|"
+    r"leggi(?:\s+questa)?(?:\s+email)?\s+(?:nel\s+browser|online)|"
+    r"apri\s+nel\s+browser|"
+    r"versione\s+web"
+    r")\b",
+    re.IGNORECASE,
+)
+
 # Block-level HTML tags that should introduce line breaks during HTML-to-text conversion.
 BLOCK_HTML_TAGS: Final[frozenset[str]] = frozenset(
     {
@@ -83,6 +101,7 @@ class ExtractedMessage(TypedDict):
     subject: str
     sender: str
     timestamp: str
+    web_version_url: str
     body_source: str
     text_length: int
     truncated: bool
@@ -253,6 +272,14 @@ def extract_links_from_html(raw_html: str) -> list[ExtractedLink]:
                 fallback_links.append({"text": "", "url": url})
         return fallback_links
     return extractor.get_links()
+
+
+def _find_web_version_url(links: Sequence[ExtractedLink]) -> str:
+    """Identify the first link whose anchor text denotes a web/browser version."""
+    for link in links:
+        if link["text"] and WEB_VERSION_LABEL_RE.search(link["text"]):
+            return link["url"]
+    return ""
 
 
 def _extract_links(data: dict[str, object]) -> list[ExtractedLink]:
@@ -467,7 +494,10 @@ def extract_from_file(
         if not sender:
             sender = _format_sender(msg.get("sender"))
 
-        links = _extract_links(msg) if include_links else []
+        # Always scan links to detect a web-version URL; keep full list only when requested.
+        all_links = _extract_links(msg)
+        web_version_url = _find_web_version_url(all_links)
+        links = all_links if include_links else []
 
         extracted.append(
             {
@@ -487,6 +517,7 @@ def extract_from_file(
                         "date",
                     ),
                 ),
+                "web_version_url": web_version_url,
                 "body_source": body_source,
                 "text_length": original_length,
                 "truncated": truncated,
@@ -513,6 +544,7 @@ def format_text_output(
             f"SUBJECT: {msg['subject'] or 'N/A'}",
             f"FROM: {msg['sender'] or 'N/A'}",
             f"TIMESTAMP: {msg['timestamp'] or 'N/A'}",
+            f"WEB_VERSION_URL: {msg['web_version_url'] or 'N/A'}",
             f"BODY_SOURCE: {msg['body_source']}",
             f"TEXT_LENGTH: {msg['text_length']}",
             f"TRUNCATED: {'yes' if msg['truncated'] else 'no'}",
