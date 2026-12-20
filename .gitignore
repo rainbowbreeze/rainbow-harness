@@ -10,3 +10,8 @@ resume-agent*.sh
 # Dependencies & temporary files
 node_modules/
 *.tmp
+
+# Python cache
+__pycache__/
+*.py[cod]
+
