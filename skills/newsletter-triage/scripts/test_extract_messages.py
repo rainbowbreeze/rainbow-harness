@@ -13,7 +13,7 @@ import unittest
 
 
 class TestExtractMessages(unittest.TestCase):
-    """End-to-end CLI tests for AgentMail spillover JSON extraction."""
+    """End-to-end CLI tests for email spillover JSON extraction."""
 
     test_dir: tempfile.TemporaryDirectory[str]
     env: dict[str, str]

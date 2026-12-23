@@ -1,27 +1,22 @@
 ---
 name: newsletter-triage
-description: "Reads unread newsletter emails from AgentMail, extracts key takeaways for each discussed topic, and generates a concise triage summary so the user can quickly decide what to read in full. Use this skill when the user or a cronjob ask to triage, summarize, review, or digest recent newsletters."
-version: 1.12.1
+description: "Reads unread newsletter emails from the configured email inbox, extracts key takeaways for each discussed topic, and generates a concise triage summary so the user can quickly decide what to read in full. Use this skill when the user or a cronjob ask to triage, summarize, review, or digest recent newsletters."
+version: 1.13.0
 author: Rainbowbreeze
 license: MIT
 metadata:
   hermes:
-    tags: [newsletter, email, agentmail, triage, summary]
+    tags: [newsletter, email, triage, summary]
     category: rainbowskills
-required_environment_variables:
-  - name: AGENTMAIL_API_KEY
-    prompt: What is the AgentMail API key for reading the newsletter inbox?
-    help: API key used by the AgentMail MCP server to access the newsletter mailbox
-    required_for: full functionality
 ---
 
 # Newsletter Triage
 
-This skill reads unread newsletter emails from an AgentMail inbox, extracts the key takeaways for every discussed topic, and produces a scannable triage summary (including title, arrival date, and author/sender) so the user can decide at a glance which newsletters are worth reading in full.
+This skill reads unread newsletter emails from the configured email inbox, extracts the key takeaways for every discussed topic, and produces a scannable triage summary (including title, arrival date, and author/sender) so the user can decide at a glance which newsletters are worth reading in full.
 
 ## Dependencies
-- Requires the **AgentMail MCP server** configured in the harness (authenticated via `${AGENTMAIL_API_KEY}`) to list, read, mark as read, and delete emails.
-- If the AgentMail MCP server or its tools are unavailable, stop immediately and report to the user that you cannot access the email mailbox.
+- Requires an email tool, MCP server, or companion email skill configured in the harness capable of listing unread emails, reading full message bodies, marking emails as read, and deleting old emails.
+- If no email access tool is configured or its tools are unavailable, stop immediately and report to the user that you cannot access the email mailbox.
 
 ## Trigger
 Use this skill when:
@@ -30,10 +25,10 @@ Use this skill when:
 
 ## Workflow
 
-1. **Retrieve Unread Newsletters from AgentMail**:
-   - Use the configured **AgentMail MCP server** to read all **unread emails** from AgentMail.
+1. **Retrieve Unread Newsletters**:
+   - Use the configured email tool, MCP server, or companion email skill to read all **unread emails** from the newsletter inbox.
    - Fetch the **full content/body** of each unread message (do not rely solely on list previews or snippets) along with its metadata (subject, sender, received timestamp).
-   - **Handling Oversized / Spilled MCP Responses (Deterministic Script)**:
+   - **Handling Oversized / Spilled Tool Responses (Deterministic Script)**:
      - Newsletter HTML payloads frequently exceed tool-output size limits and are written by Hermes to local spillover cache files (e.g., `.../spillover/call_*.txt`).
      - **Do NOT use `execute_code` or write ad-hoc inline Python scripts** to read those spillover files.
      - Always extract metadata and clean body text deterministically with the bundled stdlib-only script `scripts/extract_messages.py` (dynamically resolving `<path-to-skill>` relative to the installed skill directory):
@@ -43,7 +38,7 @@ Use this skill when:
          --file "<spillover-file-2>"
        ```
      - If the script exits non-zero, read `stderr` and report the failure clearly.
-   - **Mailbox Access Error**: If the AgentMail MCP server is unavailable or returns an error, stop immediately and reply that you cannot access the email mailbox.
+   - **Mailbox Access Error**: If the configured email tool is unavailable or returns an error, stop immediately and reply that you cannot access the email mailbox.
    - **Empty Inbox (No Unread Emails)**:
      - Skip Steps 2–5 and **jump directly to Step 6**, continuing through any subsequent steps in the workflow.
      - Once all remaining steps complete:
@@ -116,10 +111,10 @@ Use this skill when:
 
 5. **Post-Processing — Mark Processed Emails as Read**:
    - Run this step only **after** all unread newsletters for the current run have been analyzed and summarized.
-   - Using the AgentMail MCP server, mark every processed newsletter email as **read** (for example, by removing the `unread` label or invoking the MCP update/mark-as-read tool) so it will not be processed again on the next run.
+   - Using the configured email tool, mark every processed newsletter email as **read** (for example, via the tool's mark-as-read action, flag update, or removing an `unread` label/status) so it will not be processed again on the next run.
 
 6. **30-Day Cleanup**:
-   - Check the AgentMail inbox via the MCP server, identify all emails/threads whose received date is **older than 30 days** from the current date, and delete them.
+   - Check the newsletter inbox via the configured email tool, identify all emails/threads whose received date is **older than 30 days** from the current date, and delete them.
    - **Preserve Recent Emails (≤ 30 days)**: Do **not** delete emails received within the last 30 days, and do not delete any email whose received date cannot be reliably determined.
 
 ## Newsletter-Specific Rules (Lazy-Loaded)
@@ -133,18 +128,18 @@ Use this skill when:
 | Sender is `Comune di Pavia` (`@comune.pv.it` / `@comune.pavia.it`, excluding `bonetta@comune.pv.it` and `"ViviPavia"`), OR Title contains `"Notizie dal Comune di Pavia"` / `"Novità dal Comune di Pavia"` | `references/comune-di-pavia.md` |
 
 ## Support Files
-- `scripts/extract_messages.py`: Stdlib-only CLI helper that deterministically unwraps AgentMail MCP spillover JSON files and extracts message metadata (`SUBJECT`, `FROM`, `TIMESTAMP`, `WEB_VERSION_URL`), clean plain-text bodies without raw HTML bloat, and (when `--include-links` is passed) HTML button/anchor URLs.
+- `scripts/extract_messages.py`: Stdlib-only CLI helper that deterministically unwraps spilled email tool/MCP JSON files and extracts message metadata (`SUBJECT`, `FROM`, `TIMESTAMP`, `WEB_VERSION_URL`), clean plain-text bodies without raw HTML bloat, and (when `--include-links` is passed) HTML button/anchor URLs.
 - `references/comune-di-pavia.md`: Lazy-loaded handling rules for `Comune di Pavia` newsletters (`Notizie / Novità dal Comune di Pavia` and single-topic alerts/notices).
 - `references/vivipavia.md`: Lazy-loaded handling rules for `La newsletter di ViviPavia`.
 
 ## Cron Execution
 When running as a scheduled job:
-- If no unread newsletters are available to triage in AgentMail, skip Steps 2–5, jump to Step 6 (continuing through any subsequent steps), and then respond with exactly `[SILENT]` and nothing else.
+- If no unread newsletters are available to triage in the inbox, skip Steps 2–5, jump to Step 6 (continuing through any subsequent steps), and then respond with exactly `[SILENT]` and nothing else.
 
 ## Pitfalls & Edge Cases
-- **Spilled MCP Responses**: Never generate ad-hoc `execute_code` Python snippets to read oversized AgentMail spillover files. Always run `python3 <path-to-skill>/scripts/extract_messages.py --file ...`.
+- **Spilled Tool Responses**: Never generate ad-hoc `execute_code` Python snippets to read oversized email spillover files. Always run `python3 <path-to-skill>/scripts/extract_messages.py --file ...`.
 - **Language Leakage from User Prompt**: Never summarize an English newsletter in Italian just because the user triggered the skill in Italian (and never summarize an Italian newsletter in English just because the prompt or skill instructions are in English). Both the summary text and every template label (`Autore / Fonte` vs. `Author / Source`, `Argomenti discussi` vs. `Topics Discussed`, etc.) must strictly match that newsletter's original language.
-- **Snippets vs. Full Message Body**: Listing messages via AgentMail often returns only short snippets; always fetch the full email body for every unread message before summarizing.
+- **Snippets vs. Full Message Body**: Listing messages via email tools often returns only short snippets; always fetch the full email body for every unread message before summarizing.
 - **Safe Post-Processing & 30-Day Deletion**: Mark processed emails as read and delete emails older than 30 days only after the triage summary is complete to prevent losing unread state or data on partial failures. Always compare the email's received timestamp against the current date before deleting.
 - **Never Guess Missing Metadata**: If arrival date or author/sender cannot be determined from the email text or metadata, write the localized equivalent of `Not available` (e.g., `Non disponibile` in Italian) rather than inventing a value.
 - **Anti-Spam Link Previews**: Never emit bare URLs or standard `[text](url)` links that trigger bulky chat previews in Discord, Slack, or Telegram. Always wrap URLs in angle brackets (`<https://...>`).

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Deterministic parser for AgentMail MCP spillover JSON files.
+"""Deterministic parser for spilled email tool/MCP JSON files.
 
-When AgentMail MCP tools return full newsletter messages containing large HTML
-bodies, Hermes Agent spills the raw JSON response to local cache files (for
+When email tools or MCP servers return full newsletter messages containing large
+HTML bodies, Hermes Agent spills the raw JSON response to local cache files (for
 example, ``/opt/data/cache/spillover/call_*.txt``). This stdlib-only CLI tool
 unwraps those JSON payloads, extracts message metadata and clean readable body
 text (falling back to HTML-to-text extraction when plain text is absent), and
@@ -100,7 +100,7 @@ class ExtractedLink(TypedDict):
 
 
 class ExtractedMessage(TypedDict):
-    """Normalized representation of a single extracted AgentMail message."""
+    """Normalized representation of a single extracted email message."""
 
     source_file: str
     message_id: str
@@ -356,7 +356,7 @@ def _try_parse_json(raw: str) -> object | None:
 
 
 def _unwrap_payload(payload: object) -> list[dict[str, object]]:
-    """Unwrap AgentMail/MCP response envelopes into a list of message dictionaries.
+    """Unwrap email tool/MCP response envelopes into a list of message dictionaries.
 
     Handles:
     - Direct message object: ``{"subject": ..., "from": ...}``
@@ -451,7 +451,7 @@ def _format_sender(raw_sender: object) -> str:
 
 def _extract_body(data: dict[str, object]) -> tuple[str, str]:
     """Extract readable body text and record which payload field supplied it."""
-    # Prefer AgentMail's cleaned plain-text fields first to avoid HTML noise.
+    # Prefer cleaned plain-text fields first to avoid HTML noise.
     for key in ("extractedText", "extracted_text", "text", "body"):
         value = data.get(key)
         if isinstance(value, str) and value.strip():
@@ -581,15 +581,15 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the command-line argument parser with explicit named flags."""
     parser = argparse.ArgumentParser(
         description=(
-            "Extract metadata and clean plain-text bodies from AgentMail MCP "
-            "spillover JSON files."
+            "Extract metadata and clean plain-text bodies from spilled email "
+            "tool/MCP JSON files."
         )
     )
     parser.add_argument(
         "--file",
         action="append",
         required=True,
-        help="Path to an AgentMail MCP spillover JSON file (repeatable).",
+        help="Path to a spilled email tool/MCP JSON file (repeatable).",
     )
     parser.add_argument(
         "--format",
