@@ -81,14 +81,14 @@ When creating or modifying multiple skills that belong to the same logical domai
 
 ### Registered Categories
 Skills could be assigned to one of these valid categories in their frontmatter:
-- **`GAS`**: Skills managing the Gruppo Acquisto Solidale (e.g., `gas-agentmail`, `gas-process-updates`).
+- **`GAS`**: Skills managing the Gruppo Acquisto Solidale (e.g., `gas-process-updates`, `gas-send-daily-updates`).
 - **`yellowfamily`**: Skills managing the Yellow Family domain (e.g., `yellowfamily-agenda-tomorrow`, `yellowfamily-inbox-triage`).
 
 ### Common Environment Variables
 Skills within a specific group must tap into these registered environment variables:
 - **`GAS`**:
   - `${BRAIN_ROOT_PATH}`: Root of the BRAIN knowledge base.
-  - `${AGENTMAIL_GASTRONAUTI_API_KEY}`: API key for the GAS mailbox.
+  - `${AGENTMAIL_API_KEY}`: API key for the GAS mailbox (used by the AgentMail MCP server).
 - **`yellowfamily`**:
   - `${YELLOWFAMILY_CALENDAR_ID}`: Calendar ID for Yellow Family events.
 

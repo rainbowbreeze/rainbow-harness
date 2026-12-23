@@ -1,47 +1,57 @@
 ---
 name: gas-send-daily-updates
-description: Legge il bollettino giornaliero dal BRAIN e lo invia ai membri del GAS. Usa questa skill per distribuire le comunicazioni e le scadenze.
-version: 1.5.0
+description: Reads today's Italian daily bulletin from the BRAIN and emails it in HTML format to the GAS members via AgentMail MCP. Use this skill when distributing daily GAS communications, order statuses, and deadlines.
+version: 1.6.0
 author: Rainbowbreeze
 license: MIT
 metadata:
   hermes:
-    tags: ["GAS", "gruppo acquisto solidale", "communications"]
+    tags: ["GAS", "solidarity-buying-group", "communications"]
     category: GAS
 required_environment_variables:
   - name: BRAIN_ROOT_PATH
     prompt: Where is the root of the BRAIN knowledge base?
     help: Path to the BRAIN knowledge base directory
     required_for: full functionality
-  - name: GASTRONAUTI_EMAIL
+  - name: GASTRONAUTI_RECIPIENT_EMAIL
     prompt: What is the destination email for the GAS mailing list?
     help: Email address to send the daily updates to
+    required_for: full functionality
+  - name: AGENTMAIL_API_KEY
+    prompt: What is the AgentMail API key for accessing the GAS mailbox?
+    help: API key used by the AgentMail MCP server to send emails from the GAS mailbox
     required_for: full functionality
 ---
 
 # 📤 Send GAS Daily Updates
 
+## Dependencies
+- Requires the **AgentMail MCP server** configured in the harness (authenticated via `${AGENTMAIL_API_KEY}`) to send HTML emails.
+- If the AgentMail MCP server or its tools are unavailable, stop immediately and report an explicit error message to the user (in Italian).
+
+## Language Requirement (STRICTLY ITALIAN FOR EMAILS & COMMUNICATIONS)
+- The bulletin file, the outgoing HTML email (subject and body), and all user-facing messages **MUST remain strictly in Italian**. Do **not** translate the bulletin content when converting it from Markdown to HTML.
+
 ## Trigger
-Usa questa skill durante il giorno (es. tramite cron job) per inviare il riepilogo giornaliero delle attività, ordini e scadenze ai membri del GAS.
+Use this skill during the day (e.g., via a cron job) or when the user asks to send today's daily summary of activities, orders, and deadlines to GAS members.
 
-## Flusso di Lavoro
+## Workflow
 
-1. **Verifica Bollettino**:
-   - Controlla l'esistenza del file `${BRAIN_ROOT_PATH}/bulletin/YYYY-MM-DD-bulletin.md` per la data odierna.
-   - Se il file non esiste, significa che non ci sono aggiornamenti per oggi. Rispondi esattamente con `[SILENT]` (non inviare nessuna email) e termina l'esecuzione.
+1. **Check Daily Bulletin**:
+   - Check whether `${BRAIN_ROOT_PATH}/bulletin/YYYY-MM-DD-bulletin.md` exists for today's date (using Rome timezone CET/CEST).
+   - If the file does not exist, there are no updates for today. Respond with exactly `[SILENT]` (do not send any email) and stop execution.
 
-2. **Lettura e Invio**:
-   - Se il file esiste, leggi il contenuto di `${BRAIN_ROOT_PATH}/bulletin/YYYY-MM-DD-bulletin.md`.
-   - Converti il contenuto del bollettino dal formato Markdown al formato HTML seguendo queste regole:
-     - Ignora le linee orizzontali (es. `---` o simili).
-     - Converti i normali elementi Markdown (titoli, liste, grassetto, a capo) nei rispettivi tag HTML.
-     - **Tabelle**: trasformale in liste non ordinate (`<ul>`).
-       - Le righe diventano elementi della lista (`<li>`), concatenando il contenuto delle diverse colonne della stessa riga.
-   - Usa la skill `gas-agentmail` per inviare un'email, assicurandoti di usare il parametro `--html` (e non `--text`) affinché il contenuto venga interpretato come HTML.
-   - **Destinatario**: `${GASTRONAUTI_EMAIL}`
-   - **Oggetto**: "Aggiornamenti GAS del [giorno] [Mese]" (es. "Aggiornamenti GAS del 20 Agosto").
-   - **Corpo del messaggio**: Il contenuto del bollettino convertito in formato HTML.
-   - **Gestione Errori**: Se la skill `gas-agentmail` restituisce un errore durante l'invio, interrompi l'esecuzione e mostra un messaggio di errore esplicito.
+2. **Read and Send**:
+   - If the file exists, read the contents of `${BRAIN_ROOT_PATH}/bulletin/YYYY-MM-DD-bulletin.md`.
+   - Convert the bulletin content from Markdown to HTML (preserving the original Italian text verbatim) following these rules:
+     - Ignore horizontal rules (e.g., `---` or similar).
+     - Convert standard Markdown elements (headings, lists, bold text, line breaks) into their corresponding HTML tags.
+     - **Tables**: convert Markdown tables into unordered lists (`<ul>`), where each row becomes a list item (`<li>`) concatenating the contents of the columns in that row.
+   - Use the **AgentMail MCP server** to send the email from the mailbox configured in the MCP server, passing the content in the MCP tool's **HTML** parameter/field (and not as plain text only) so it is rendered properly as HTML.
+   - **Recipient**: `${GASTRONAUTI_RECIPIENT_EMAIL}`
+   - **Subject (in Italian)**: `"Aggiornamenti GAS del [Giorno] [Mese]"` (e.g., `"Aggiornamenti GAS del 20 Agosto"`).
+   - **Message Body (HTML, in Italian)**: The bulletin content converted to HTML.
+   - **Error Handling**: If the AgentMail MCP server is unavailable or returns an error while sending, stop execution and display an explicit error message (in Italian).
 
-3. **Post-Invio**:
-   - Lascia il file del bollettino inalterato nella sua posizione originale. Non cancellarlo o spostarlo.
+3. **Post-Send**:
+   - Leave the bulletin file untouched in its original location. Do not delete or move it.

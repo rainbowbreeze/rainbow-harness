@@ -1,70 +1,76 @@
 ---
 name: gas-agentmail
-description: "Gestione email per il GAS GAStronauti tramite AgentMail. Permette di leggere, inviare e cancellare email dalla casella gastronauti@agentmail.to."
-version: 1.1
+description: "Email management for the GAStronauti solidarity buying group (GAS) via AgentMail. Use this skill to read, send, and delete emails from the gastronauti@agentmail.to mailbox."
+version: 1.1.1
 license: MIT
 author: Rainbowbreeze
 metadata:
   hermes:
-    tags: ["GAS", "gruppo acquisto solidale", "community management", "email", "agentmail.to"]
+    tags: ["GAS", "solidarity-buying-group", "community-management", "email", "agentmail.to"]
     category: GAS
 required_environment_variables:
   - name: AGENTMAIL_GASTRONAUTI_API_KEY
-    prompt: "Qual'è la API KEY per accedere alla casella di posta su agentmail?"
-    help: "API KEY per gestire la casella di posta dei GAStronauti"
+    prompt: "What is the API key for accessing the GAStronauti AgentMail mailbox?"
+    help: "API key used to manage the GAStronauti email mailbox on AgentMail"
     required_for: full functionality
 ---
 
 # AgentMail GAStronauti
 
-Questa skill permette a GAStronAI di gestire la corrispondenza del GAS utilizzando le API di AgentMail.
+This skill enables GAStronAI to manage GAS correspondence using the AgentMail Python API.
+
+## Language Requirement (STRICTLY ITALIAN FOR COMMUNICATIONS)
+- All outgoing emails and user-facing communications for GAStronauti **MUST be written in Italian**.
+
+## Trigger
+Use this skill when explicitly asked to list, read, send, or delete emails in the `gastronauti@agentmail.to` mailbox via the bundled AgentMail CLI script.
 
 ## Pitfalls & SDK Quirks
 The `agentmail` Python SDK has specific attribute naming conventions (e.g., `from_` instead of `from_email`). Consult `references/sdk-quirks.md` for a full list of troubleshooting tips and attribute mappings.
 
 ## Reference Files
-- `references/sdk-quirks.md`: Essential attribute mappings and debugging for the AgentMail SDK.
+- `references/sdk-quirks.md`: Essential attribute mappings and debugging tips for the AgentMail SDK.
 
-## Comandi Disponibili
+## Available Commands
 
 > [!TIP]
-> Se l'ambiente non ha il pacchetto `agentmail` installato nel venv predefinito, usa `uv run --with agentmail` per eseguirlo in un ambiente isolato con le dipendenze necessarie.
+> If the environment does not have the `agentmail` package installed in the default virtual environment, use `uv run --with agentmail` to execute the script in an isolated environment with the required dependency. Resolve `<path-to-skill>` dynamically relative to the installed skill directory.
 
-### Lettura Email
-Per visualizzare le ultime email ricevute:
+### List Emails
+To view the latest received emails:
 ```bash
-uv run --with agentmail scripts/mail_manager.py --api-key "${AGENTMAIL_GASTRONAUTI_API_KEY}" list --limit 10
+uv run --with agentmail <path-to-skill>/scripts/mail_manager.py --api-key "${AGENTMAIL_GASTRONAUTI_API_KEY}" list --limit 10
 ```
 > [!IMPORTANT]
-> Il comando `list` restituisce solo un'anteprima (snippet) del testo. Per estrarre IBAN, tabelle prezzi o dettagli di eventi, usa SEMPRE `get-message` con l'ID specifico.
+> The `list` command returns only a text preview (snippet). To extract IBANs, price tables, or event details, ALWAYS use `get-message` with the specific message ID.
 
-### Lettura Singolo Messaggio
-Per visualizzare il contenuto completo di un messaggio (necessario per estrarre IBAN o tabelle):
+### Read Single Message
+To view the full content of a message (required for extracting IBANs or tables):
 ```bash
-uv run --with agentmail scripts/mail_manager.py --api-key "${AGENTMAIL_GASTRONAUTI_API_KEY}" get-message --message_id "<ID_MESSAGGIO>"
+uv run --with agentmail <path-to-skill>/scripts/mail_manager.py --api-key "${AGENTMAIL_GASTRONAUTI_API_KEY}" get-message --message_id "<MESSAGE_ID>"
 ```
 
-### Invio Email
-Per inviare una nuova email a un fornitore o referente in formato testo:
+### Send Email
+To send a plain-text email (in Italian) to a supplier or coordinator:
 ```bash
-uv run --with agentmail scripts/mail_manager.py --api-key "${AGENTMAIL_GASTRONAUTI_API_KEY}" send --to "email@esempio.com" --subject "Oggetto" --text "Corpo del messaggio"
+uv run --with agentmail <path-to-skill>/scripts/mail_manager.py --api-key "${AGENTMAIL_GASTRONAUTI_API_KEY}" send --to "email@esempio.com" --subject "Oggetto" --text "Corpo del messaggio"
 ```
-Per inviare un'email in formato HTML (utile per tabelle, link e formattazione avanzata), usa `--html` invece di `--text`:
+To send an HTML email (useful for tables, links, and rich formatting), use `--html` instead of `--text`:
 ```bash
-uv run --with agentmail scripts/mail_manager.py --api-key "${AGENTMAIL_GASTRONAUTI_API_KEY}" send --to "email@esempio.com" --subject "Oggetto" --html "<h1>Titolo</h1><p>Corpo del messaggio html</p>"
+uv run --with agentmail <path-to-skill>/scripts/mail_manager.py --api-key "${AGENTMAIL_GASTRONAUTI_API_KEY}" send --to "email@esempio.com" --subject "Oggetto" --html "<h1>Titolo</h1><p>Corpo del messaggio html</p>"
 ```
 
-### Cancellazione Thread
-Per rimuovere un thread di email dopo che è stato processato:
+### Delete Thread
+To remove an email thread after it has been processed:
 ```bash
-uv run --with agentmail scripts/mail_manager.py --api-key "${AGENTMAIL_GASTRONAUTI_API_KEY}" delete --thread_id "TH_..."
+uv run --with agentmail <path-to-skill>/scripts/mail_manager.py --api-key "${AGENTMAIL_GASTRONAUTI_API_KEY}" delete --thread_id "TH_..."
 ```
 > [!NOTE]
-> Se `list` mostra più messaggi con lo stesso `thread_id` (una conversazione con più risposte), basta eseguire `delete` una sola volta su quel `thread_id` per eliminare l'intero scambio.
+> If `list` shows multiple messages with the same `thread_id` (a conversation with multiple replies), running `delete` once on that `thread_id` deletes the entire thread.
 
-## Flusso di Lavoro Consigliato
-1. Usare `list` per controllare nuovi ordini o comunicazioni dai fornitori.
-2. **Noise Reduction**: Eliminare immediatamente email automatiche irrilevanti (es. avvisi di calendario vuoto) per mantenere la casella pulita.
-3. Analizzare il contenuto e aggiornare il BRAIN se necessario.
-3. Rispondere o inviare solleciti con `send`.
-4. Una volta completata la gestione di una pratica, usare `delete` per mantenere la casella pulita.
+## Recommended Workflow
+1. Use `list` to check for new orders or communications from suppliers.
+2. **Noise Reduction**: Immediately delete irrelevant automated emails (e.g., empty calendar notices) to keep the mailbox clean.
+3. Analyze the content and update the BRAIN (in Italian) if needed.
+4. Reply or send reminders (in Italian) using `send`.
+5. Once a thread has been fully handled, use `delete` to keep the mailbox clean.
