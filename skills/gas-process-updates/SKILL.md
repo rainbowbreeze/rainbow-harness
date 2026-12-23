@@ -1,7 +1,7 @@
 ---
 name: gas-process-updates
 description: Processes new GAS updates from emails, updates the BRAIN knowledge base in Italian, deletes processed emails, and generates a summary and daily bulletin in Italian. Use this skill when checking new GAS emails, processing GAS orders, or updating the BRAIN with the latest communications.
-version: 1.5.0
+version: 1.6.0
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -35,9 +35,10 @@ Use this skill on a regular schedule (e.g., via a cron job) or whenever the user
 This skill defines the workflow for processing incoming communications from the GAS mailing list and keeping the `BRAIN` knowledge base synchronized.
 
 ## Reference Files
-- `references/brain-structure.md`: Detailed map and rules for the `${BRAIN_ROOT_PATH}/` knowledge base.
-- `assets/template-fornitore.md`: Italian template for new suppliers.
-- `assets/template-membro.md`: Italian template for new members.
+Resolve all bundled files dynamically relative to the installed skill directory (`<path-to-skill>/`):
+- `<path-to-skill>/references/brain-structure.md`: Detailed map and rules for the `${BRAIN_ROOT_PATH}/` knowledge base.
+- `<path-to-skill>/assets/template-fornitore.md`: Italian template for new suppliers.
+- `<path-to-skill>/assets/template-membro.md`: Italian template for new members.
 
 ## 📦 Order Management (Deterministic)
 Order management is automated via the stdlib-only script `scripts/order_manager.py`.
@@ -64,25 +65,25 @@ When triggered, execute these steps in order:
 - **Noise Reduction**: Automated emails that contain no actionable information (e.g., *"Oggi non hai nessun evento in programma"* from Google Calendar) must be deleted immediately via the AgentMail MCP server to keep the mailbox clean, without generating any update in the report.
 
 ### 2. Update the BRAIN (in Italian)
-Process the email content and update the `BRAIN` directory (keeping all saved content in **Italian**):
-- **Suppliers (`BRAIN/fornitori/`)**: Update the files of mentioned suppliers. If a new supplier is mentioned, create a new file based on `assets/template-fornitore.md`. Record quality issues, logistics notes, or **post-delivery instructions (e.g., payments, balance adjustments)** under the `"Note Operative"` section in Italian.
+Process the email content and update the `${BRAIN_ROOT_PATH}/` directory (keeping all saved content in **Italian**):
+- **Suppliers (`${BRAIN_ROOT_PATH}/fornitori/`)**: Update the files of mentioned suppliers. If a new supplier is mentioned, create a new file based on `<path-to-skill>/assets/template-fornitore.md`. Record quality issues, logistics notes, or **post-delivery instructions (e.g., payments, balance adjustments)** under the `"Note Operative"` section in Italian.
   - **Product Identification**: If an email mentions a product (e.g., *"Avena"*) that is not explicitly mapped to a supplier:
     1. Run `grep -ri "<prodotto>" ${BRAIN_ROOT_PATH}/fornitori/` to search for past mentions.
-    2. Look up the sender in `BRAIN/membri/referenti.md` to see which suppliers they manage.
+    2. Look up the sender in `${BRAIN_ROOT_PATH}/membri/referenti.md` to see which suppliers they manage.
     3. If the product is generic (e.g., pantry staples / *alimentari*), assign it to the primary *"Alimentari"* supplier (e.g., `IRIS`) and mention this assumption in the final report without asking for clarification.
-  - **Coordinator Mapping**: Whenever you add a new supplier or change a supplier's coordinator (*referente*), always update `BRAIN/membri/referenti.md` to keep the responsibility matrix synchronized.
+  - **Coordinator Mapping**: Whenever you add a new supplier or change a supplier's coordinator (*referente*), always update `${BRAIN_ROOT_PATH}/membri/referenti.md` to keep the responsibility matrix synchronized.
 - **General Information**: If you receive informational emails (e.g., calendar notifications, meeting notices), note the dates and include them in the final report as deadlines/reminders.
-- **Coordinators (`BRAIN/membri/referenti.md`)**:
+- **Coordinators (`${BRAIN_ROOT_PATH}/membri/referenti.md`)**:
   - If a new coordinator or a new supplier–coordinator pairing is mentioned, update the table.
   - Remember to also update the `*Ultimo aggiornamento:*` date at the bottom of the file whenever changes are made.
-  - **CRITICAL**: If a member leaves the group or steps down from a coordinator role, remove them from `referenti.md` and update every supplier file in `BRAIN/fornitori/` where they were listed, setting the coordinator to `"Da definire"`.
-- **Orders (`BRAIN/ordini/`)**:
-  - Update `BRAIN/ordini/correnti.json` with new orders or status changes (Opening, Closing, Delivery) using Italian field values.
+  - **CRITICAL**: If a member leaves the group or steps down from a coordinator role, remove them from `${BRAIN_ROOT_PATH}/membri/referenti.md` and update every supplier file in `${BRAIN_ROOT_PATH}/fornitori/` where they were listed, setting the coordinator to `"Da definire"`.
+- **Orders (`${BRAIN_ROOT_PATH}/ordini/`)**:
+  - Update `${BRAIN_ROOT_PATH}/ordini/correnti.json` with new orders or status changes (Opening, Closing, Delivery) using Italian field values.
   - **Anti-Duplication**: Before adding a new order to `aperti`, check whether one already exists for the same supplier (`Fornitore`). If it exists, update that existing entry — do NOT create duplicates.
   - **Deadline Status (Fallback)**: In addition to running the `archive` script, visually inspect the `Date di Chiusura` in the `aperti` section. If a closing date has already passed and the order is still listed there, move it yourself into `chiusi_in_attesa_consegna`.
   - **Order Ambiguity**: If an email updates an order vaguely and the coordinator manages multiple open orders, infer which order it refers to based on context or the nearest deadline.
-  - Move completed orders to `BRAIN/ordini/storico.json`.
-  - **Post-Delivery (Accounting)**: When you receive communications about final balances for orders in `storico.json`, update the `"Note"` field and the supplier sheet in Italian following these patterns:
+  - Move completed orders to `${BRAIN_ROOT_PATH}/ordini/storico.json`.
+  - **Post-Delivery (Accounting)**: When you receive communications about final balances for orders in `${BRAIN_ROOT_PATH}/ordini/storico.json`, update the `"Note"` field and the supplier sheet in Italian following these patterns:
     - **Adjustments / Balances** (e.g., *"vi ho erroneamente restituito"*, *"mi dovete"*): Record who owes how much in both the supplier sheet and the final report.
     - **Payment Lists**: Include the list of amounts in the final report and log it in the supplier sheet as historical record.
     - **Payment Methods**: Verify IBAN / Satispay details. Flag any discrepancy with the IBAN stored in the BRAIN as `"Potenziale variazione IBAN"` in the final report.
@@ -90,12 +91,13 @@ Process the email content and update the `BRAIN` directory (keeping all saved co
 
 ### 3. Generate Final Report & Daily Bulletin (STRICTLY IN ITALIAN)
 - Compose a detailed, concise, friendly report **in Italian** (Persona: **GAStronAI**).
-- **Continuity**: Check recent reports in `/opt/data/cron/output/` to avoid repeating information already sent or to follow up on promises made in the previous run.
+- **Omit Conversational Filler**: Output only the structured report without introductory greetings, meta-commentary, or closing prompts.
 - **Formatting**:
   - Use **emojis** to improve readability and maintain a community-friendly tone (e.g., 🚚, 🍎, 🛑, 🚨).
+  - **Anti-Spam Link Previews**: Wrap any URL included in the chat report in angle brackets (e.g., `<https://example.com>`) to suppress chat link previews.
   - Organize the report into clear Italian sections (e.g., `"🚨 Scadenze di oggi"`, `"📅 Prossime scadenze"`, `"📧 Aggiornamenti dai soci"`).
   - **CRITICAL**: Check deadlines using `python3 <path-to-skill>/scripts/order_manager.py check`. Before generating the report, always archive past orders with `python3 <path-to-skill>/scripts/order_manager.py archive`.
-  - **NOTE**: The `archive` script only moves orders whose `Data Consegna` is strictly earlier than today. If an email confirms that delivery happened **today**, manually move the order from `correnti.json` to `storico.json` and update the supplier sheet so the report reflects the current status.
+  - **NOTE**: The `archive` script only moves orders whose `Data Consegna` is strictly earlier than today. If an email confirms that delivery happened **today**, manually move the order from `${BRAIN_ROOT_PATH}/ordini/correnti.json` to `${BRAIN_ROOT_PATH}/ordini/storico.json` and update the supplier sheet so the report reflects the current status.
   - If there are deadlines **TODAY**, place them **at the top** of the message with prominent emojis (e.g., 🚨, 📅).
   - Do NOT use Markdown tables for *"Stato Ordini Correnti"*. Instead, use **bullet lists grouped by status**, placing open orders FIRST and awaiting-delivery orders SECOND. Example (in Italian):
     🛒 **Aperti**
@@ -105,8 +107,8 @@ Process the email content and update the `BRAIN` directory (keeping all saved co
 - **Content**:
   - Summary of processed and deleted emails.
   - List of files modified in the `BRAIN`. Use `find ${BRAIN_ROOT_PATH} -mmin -[session_minutes]` to quickly identify touched files.
-  - **Order Status**: Always list all orders currently in `BRAIN/ordini/correnti.json` with their status and coordinators.
-  - **Post-Delivery Feedback**: If an order was just delivered (today or yesterday), check the emails for new payment details or issues and update both the supplier sheet and `storico.json`.
+  - **Order Status**: Always list all orders currently in `${BRAIN_ROOT_PATH}/ordini/correnti.json` with their status and coordinators.
+  - **Post-Delivery Feedback**: If an order was just delivered (today or yesterday), check the emails for new payment details or issues and update both the supplier sheet and `${BRAIN_ROOT_PATH}/ordini/storico.json`.
 - **Daily Bulletin Creation (in Italian)**:
   - **Timezone (CRITICAL)**: Explicitly compute today's date in the Rome timezone (CET/CEST) before generating the heading and determining the filename (`YYYY-MM-DD-bulletin.md`), to avoid off-by-one errors when the job runs in UTC or at night.
   - In addition to the general report, generate a "public" version of the report **in Italian** that includes ONLY deadlines, order status, and member/logistics communications (excluding the summary of deleted emails and modified BRAIN files).

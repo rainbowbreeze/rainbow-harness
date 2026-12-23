@@ -87,17 +87,19 @@ Skills could be assigned to one of these valid categories in their frontmatter:
 ### Common Environment Variables
 Skills within a specific group must tap into these registered environment variables:
 - **`GAS`**:
-  - `${BRAIN_ROOT_PATH}`: Root of the BRAIN knowledge base.
+  - `${BRAIN_ROOT_PATH}`: Root of the GAS BRAIN knowledge base.
   - `${AGENTMAIL_API_KEY}`: API key for the GAS mailbox (used by the AgentMail MCP server).
 - **`yellowfamily`**:
   - `${YELLOWFAMILY_CALENDAR_ID}`: Calendar ID for Yellow Family events.
 
-### Shared Assets & References
-Skills must reference the existing central assets for their group instead of creating redundant definitions:
-- **`GAS`** (Stored centrally in the `gas-process-updates` skill folder):
-  - `assets/template-fornitore.md` and `assets/template-membro.md`: Templates for entities.
-  - `references/brain-structure.md`: Detailed map of the GAS knowledge base.
-  - `${BRAIN_ROOT_PATH}/bulletin/`: Folder containing the daily bulletins.
+### Shared Folders & Domain Conventions
+Skills must reference the shared folders and conventions for their group instead of creating redundant definitions:
+- **`GAS`**:
+  - **Shared BRAIN Folders (under `${BRAIN_ROOT_PATH}/`, contents in Italian)**:
+    - `${BRAIN_ROOT_PATH}/bulletin/`: Daily public-facing bulletins.
+  - **Domain Conventions**:
+    - Skill instructions (`SKILL.md`) are written in **English**, while all generated files, saved BRAIN data, bulletins, outgoing emails, and user-facing communications **must remain in Italian**.
+    - All date calculations for bulletins and order deadlines must use the **`Europe/Rome` (CET/CEST)** timezone.
 
 ## 10. How to Add New Rules in the Future
 To add new rules that apply globally to all skills in this folder, simply edit this `AGENTS.md` file and append the new rule in the most appropriate section.

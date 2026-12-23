@@ -1,59 +1,131 @@
 #!/usr/bin/env python3
+"""Deterministic CLI order manager for the GAS knowledge base (BRAIN).
+
+Reads and updates active (`correnti.json`) and archived (`storico.json`) order
+files under `${BRAIN_ROOT_PATH}/ordini` using only the Python standard library.
+"""
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
+from datetime import date, datetime
 import json
 import os
 import sys
 from typing import Final, Literal, TypedDict
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-# Path assoluti basati sulla configurazione del GAS
-BRAIN_PATH: Final[str] = os.path.expandvars("${BRAIN_ROOT_PATH}/ordini")
-CORRENTI_FILE: Final[str] = os.path.join(BRAIN_PATH, "correnti.json")
-STORICO_FILE: Final[str] = os.path.join(BRAIN_PATH, "storico.json")
+# Name of the required environment variable pointing to the BRAIN root folder.
+BRAIN_ROOT_ENV_VAR: Final[str] = "BRAIN_ROOT_PATH"
+# Timezone used to evaluate GAS order deadlines consistently across cron runs.
+ROME_TIMEZONE_NAME: Final[str] = "Europe/Rome"
+# Number of days ahead considered an impending ("prossime") deadline.
+UPCOMING_DEADLINE_DAYS: Final[int] = 3
 
 OrderRecord = dict[str, object]
 SectionKey = Literal["aperti", "chiusi_in_attesa_consegna", "problemi_segnalati"]
 
 
 class CorrentiData(TypedDict):
+    """Schema for `${BRAIN_ROOT_PATH}/ordini/correnti.json`."""
+
     aperti: list[OrderRecord]
     chiusi_in_attesa_consegna: list[OrderRecord]
     problemi_segnalati: list[OrderRecord]
 
 
 class DeadlineItem(TypedDict):
+    """Single impending or same-day deadline entry."""
+
     Fornitore: str
     Tipo: str
     Data: str
 
 
 class DeadlinesReport(TypedDict):
+    """JSON output structure for the `check` command."""
+
     oggi: list[DeadlineItem]
     prossime: list[DeadlineItem]
 
 
 class OrderArgs(argparse.Namespace):
+    """Typed CLI arguments parsed by argparse."""
+
     action: Literal["insert", "archive", "delete", "check"]
     data: str
     fornitore: str
 
 
+def _get_ordini_paths() -> tuple[str, str]:
+    """Resolve `correnti.json` and `storico.json` paths from `BRAIN_ROOT_PATH`.
+
+    Raises:
+        RuntimeError: If `BRAIN_ROOT_PATH` is unset, blank, or unexpanded.
+    """
+    brain_root = (os.environ.get(BRAIN_ROOT_ENV_VAR) or "").strip()
+    if not brain_root or "${" in brain_root:
+        raise RuntimeError(
+            f"Environment variable '{BRAIN_ROOT_ENV_VAR}' is not set or is empty. "
+            "Please configure it before running order_manager.py."
+        )
+    ordini_dir = os.path.join(brain_root, "ordini")
+    return (
+        os.path.join(ordini_dir, "correnti.json"),
+        os.path.join(ordini_dir, "storico.json"),
+    )
+
+
+def _today_rome() -> date:
+    """Return today's date in the Europe/Rome timezone (CET/CEST).
+
+    Falls back to the system local date with a warning on stderr only if the
+    host environment lacks timezone database files.
+    """
+    try:
+        return datetime.now(ZoneInfo(ROME_TIMEZONE_NAME)).date()
+    except ZoneInfoNotFoundError:
+        print(
+            f"Warning: timezone '{ROME_TIMEZONE_NAME}' unavailable; "
+            "falling back to local system date.",
+            file=sys.stderr,
+        )
+        return datetime.now().date()
+
+
 def load_json(path: str, default: object = None) -> object:
+    """Load JSON content from `path`, returning `default` if the file is absent.
+
+    Never swallows JSON corruption errors so callers cannot accidentally
+    overwrite damaged BRAIN files with empty structures.
+
+    Raises:
+        ValueError: If the file exists but contains invalid JSON.
+        OSError: If the file cannot be read due to filesystem/permission errors.
+    """
     if not os.path.exists(path):
         return default
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            loaded: object = json.load(f)
+        with open(path, "r", encoding="utf-8") as handle:
+            loaded: object = json.load(handle)
             return loaded
-    except (json.JSONDecodeError, FileNotFoundError):
+    except FileNotFoundError:
+        # Handle race condition if file disappeared between exists() and open().
         return default
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Corrupted JSON in '{path}': {exc}") from exc
+    except OSError as exc:
+        raise OSError(f"Unable to read '{path}': {exc}") from exc
 
 
-def _as_order_list(raw: object) -> list[OrderRecord]:
-    if not isinstance(raw, list):
+def _as_order_list(raw: object, section_name: str, source_path: str) -> list[OrderRecord]:
+    """Validate and normalize a JSON array of order dictionaries."""
+    if raw is None:
         return []
+    if not isinstance(raw, list):
+        raise ValueError(
+            f"Expected a JSON list for '{section_name}' in '{source_path}', "
+            f"got {type(raw).__name__}."
+        )
     result: list[OrderRecord] = []
     for item in raw:
         if isinstance(item, dict):
@@ -61,48 +133,71 @@ def _as_order_list(raw: object) -> list[OrderRecord]:
     return result
 
 
-def _load_correnti() -> CorrentiData:
-    raw = load_json(CORRENTI_FILE)
-    if not isinstance(raw, dict):
+def _load_correnti(correnti_file: str) -> CorrentiData:
+    """Load and validate active orders from `correnti.json`."""
+    raw = load_json(correnti_file)
+    if raw is None:
         return {"aperti": [], "chiusi_in_attesa_consegna": [], "problemi_segnalati": []}
+    if not isinstance(raw, dict):
+        raise ValueError(
+            f"Expected a JSON object in '{correnti_file}', got {type(raw).__name__}."
+        )
     return {
-        "aperti": _as_order_list(raw.get("aperti")),
-        "chiusi_in_attesa_consegna": _as_order_list(raw.get("chiusi_in_attesa_consegna")),
-        "problemi_segnalati": _as_order_list(raw.get("problemi_segnalati")),
+        "aperti": _as_order_list(raw.get("aperti"), "aperti", correnti_file),
+        "chiusi_in_attesa_consegna": _as_order_list(
+            raw.get("chiusi_in_attesa_consegna"),
+            "chiusi_in_attesa_consegna",
+            correnti_file,
+        ),
+        "problemi_segnalati": _as_order_list(
+            raw.get("problemi_segnalati"),
+            "problemi_segnalati",
+            correnti_file,
+        ),
     }
 
 
-def _load_storico() -> list[OrderRecord]:
-    return _as_order_list(load_json(STORICO_FILE))
+def _load_storico(storico_file: str) -> list[OrderRecord]:
+    """Load and validate archived orders from `storico.json`."""
+    raw = load_json(storico_file)
+    return _as_order_list(raw, "root", storico_file)
 
 
 def save_json(path: str, data: object) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
+    """Persist JSON data to `path`, creating parent directories when needed."""
+    try:
+        parent_dir = os.path.dirname(path)
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2, ensure_ascii=False)
+    except OSError as exc:
+        raise OSError(f"Unable to write '{path}': {exc}") from exc
 
 
 def insert_order(order_data: OrderRecord) -> str:
-    """Inserisce un nuovo ordine nella sezione 'aperti'."""
-    correnti = _load_correnti()
+    """Insert a new order record into the `'aperti'` section of `correnti.json`."""
+    correnti_file, _ = _get_ordini_paths()
+    correnti = _load_correnti(correnti_file)
     correnti["aperti"].append(order_data)
-    save_json(CORRENTI_FILE, correnti)
+    save_json(correnti_file, correnti)
     return f"Ordine per '{order_data.get('Fornitore')}' inserito con successo in 'aperti'."
 
 
 def archive_expired() -> str:
-    """Sposta gli ordini con Data Consegna passata dallo stato corrente allo storico."""
-    correnti = _load_correnti()
-    storico = _load_storico()
+    """Move orders with a past `Data Consegna` from `correnti.json` to `storico.json`."""
+    correnti_file, storico_file = _get_ordini_paths()
+    correnti = _load_correnti(correnti_file)
+    storico = _load_storico(storico_file)
 
-    today = datetime.now().strftime("%Y-%m-%d")
+    today_str = _today_rome().isoformat()
     new_chiusi: list[OrderRecord] = []
     to_archive: list[OrderRecord] = []
 
-    # Gli ordini in attesa di consegna vengono archiviati se la data è passata
+    # Archive orders waiting for delivery whose delivery date is strictly before today.
     for order in correnti["chiusi_in_attesa_consegna"]:
         delivery_date = order.get("Data Consegna")
-        if isinstance(delivery_date, str) and delivery_date and delivery_date < today:
+        if isinstance(delivery_date, str) and delivery_date and delivery_date < today_str:
             to_archive.append(order)
         else:
             new_chiusi.append(order)
@@ -110,32 +205,41 @@ def archive_expired() -> str:
     if to_archive:
         correnti["chiusi_in_attesa_consegna"] = new_chiusi
         storico.extend(to_archive)
-        save_json(CORRENTI_FILE, correnti)
-        save_json(STORICO_FILE, storico)
-        return f"Storicizzati {len(to_archive)} ordini (consegna precedente al {today})."
+        save_json(correnti_file, correnti)
+        save_json(storico_file, storico)
+        return f"Storicizzati {len(to_archive)} ordini (consegna precedente al {today_str})."
     return "Nessun ordine scaduto da storicizzare."
 
 
 def delete_order(fornitore: str) -> str:
-    """Elimina un ordine corrente per un determinato fornitore senza storicizzarlo."""
-    correnti = _load_correnti()
+    """Delete active orders matching `fornitore` without archiving them."""
+    correnti_file, _ = _get_ordini_paths()
+    correnti = _load_correnti(correnti_file)
     deleted_count = 0
-    sections: tuple[SectionKey, ...] = ("aperti", "chiusi_in_attesa_consegna", "problemi_segnalati")
+    sections: tuple[SectionKey, ...] = (
+        "aperti",
+        "chiusi_in_attesa_consegna",
+        "problemi_segnalati",
+    )
     for section in sections:
         initial_len = len(correnti[section])
-        correnti[section] = [o for o in correnti[section] if o.get("Fornitore") != fornitore]
+        correnti[section] = [
+            order for order in correnti[section] if order.get("Fornitore") != fornitore
+        ]
         deleted_count += initial_len - len(correnti[section])
 
     if deleted_count > 0:
-        save_json(CORRENTI_FILE, correnti)
+        save_json(correnti_file, correnti)
         return f"Eliminati {deleted_count} ordini per il fornitore '{fornitore}'."
     return f"Nessun ordine trovato per il fornitore '{fornitore}' nelle sezioni correnti."
 
 
 def check_deadlines() -> str:
-    """Ritorna un dizionario con gli ordini che hanno scadenze (chiusura o consegna) oggi o domani."""
-    correnti = _load_correnti()
-    today = datetime.now().strftime("%Y-%m-%d")
+    """Return a JSON report of orders with closing or delivery dates today or soon."""
+    correnti_file, _ = _get_ordini_paths()
+    correnti = _load_correnti(correnti_file)
+    today_date = _today_rome()
+    today_str = today_date.isoformat()
 
     deadlines: DeadlinesReport = {"oggi": [], "prossime": []}
 
@@ -153,36 +257,43 @@ def check_deadlines() -> str:
             for label, date_val in dates.items():
                 if not isinstance(date_val, str) or not date_val or date_val == "Da definire":
                     continue
-                if date_val == today:
-                    deadlines["oggi"].append({"Fornitore": fornitore, "Tipo": label, "Data": date_val})
-                elif date_val > today:
+                if date_val == today_str:
+                    deadlines["oggi"].append(
+                        {"Fornitore": fornitore, "Tipo": label, "Data": date_val}
+                    )
+                elif date_val > today_str:
                     try:
-                        # Inseriamo solo le scadenze imminenti (es. nei prossimi 3 giorni)
-                        delta = (datetime.strptime(date_val, "%Y-%m-%d") - datetime.now()).days
-                        if delta <= 3:
-                            deadlines["prossime"].append({"Fornitore": fornitore, "Tipo": label, "Data": date_val})
+                        # Include deadlines falling within the next UPCOMING_DEADLINE_DAYS calendar days.
+                        target_date = date.fromisoformat(date_val)
+                        delta_days = (target_date - today_date).days
+                        if 0 < delta_days <= UPCOMING_DEADLINE_DAYS:
+                            deadlines["prossime"].append(
+                                {"Fornitore": fornitore, "Tipo": label, "Data": date_val}
+                            )
                     except ValueError:
+                        # Ignore non-ISO date placeholders (e.g., free-text notes).
                         continue
 
-    return json.dumps(deadlines, indent=2)
+    return json.dumps(deadlines, indent=2, ensure_ascii=False)
 
 
 def main() -> None:
+    """Parse CLI arguments and dispatch the requested order management action."""
     parser = argparse.ArgumentParser(description="Manage active and archived orders for GAS.")
     subparsers = parser.add_subparsers(dest="action", required=True, help="Action to perform")
 
-    # insert
+    # insert subcommand
     parser_insert = subparsers.add_parser("insert", help="Insert a new order")
     parser_insert.add_argument("--data", required=True, help="Order JSON data string")
 
-    # archive
+    # archive subcommand
     subparsers.add_parser("archive", help="Archive expired orders")
 
-    # delete
+    # delete subcommand
     parser_delete = subparsers.add_parser("delete", help="Delete an order by supplier name")
     parser_delete.add_argument("--fornitore", required=True, help="Name of the supplier to delete")
 
-    # check
+    # check subcommand
     subparsers.add_parser("check", help="Check for impending deadlines")
 
     args = parser.parse_args(namespace=OrderArgs())
@@ -200,8 +311,8 @@ def main() -> None:
             print(delete_order(args.fornitore))
         elif args.action == "check":
             print(check_deadlines())
-    except Exception as e:
-        print(f"Error: {e}", file=sys.stderr)
+    except Exception as exc:
+        print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
 
 
