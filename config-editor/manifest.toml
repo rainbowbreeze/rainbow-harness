@@ -160,7 +160,7 @@ commands = [
   "pm install --extra stt-whisper",
   "pm install --extra piper",
   # Configure Google Workspace for GMail MCP server
-  "config set mcp_servers.google-gmail '{"url":"https://gmailmcp.googleapis.com/mcp/v1","auth":"oauth","oauth":{"client_id":"${GOOGLE_MCP_CLIENT_ID}","client_secret":"${GOOGLE_MCP_CLIENT_SECRET}"}}'",
+  "config set mcp_servers.google-gmail '{\"url\":\"https://gmailmcp.googleapis.com/mcp/v1\",\"auth\":\"oauth\",\"oauth\":{\"client_id\":\"${GOOGLE_MCP_CLIENT_ID}\",\"client_secret\":\"${GOOGLE_MCP_CLIENT_SECRET}\"}}'",
 ]
 
 [targets."samantha"]
@@ -287,4 +287,6 @@ commands = [
   # Install necessary packages for STT and TTS
   "pm install --extra stt-whisper",
   "pm install --extra piper",
+  # Configure Google Workspace for GMail MCP server
+  "config set mcp_servers.google-calendar '{\"url\":\"https://calendarmcp.googleapis.com/mcp/v1\",\"auth\":\"oauth\",\"oauth\":{\"client_id\":\"${GOOGLE_MCP_CLIENT_ID}\",\"client_secret\":\"${GOOGLE_MCP_CLIENT_SECRET}\"}}'",
 ]
