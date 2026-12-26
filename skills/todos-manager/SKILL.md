@@ -1,13 +1,13 @@
 ---
 name: todos-manager
-description: Manage a shared to-do list for the Yellow Family. Use this skill when the user asks to add, remove, update, or query to-dos.
-version: 1.2.1
+description: "Manage a local to-do list (add, remove, update, and query tasks). Use this skill when the user or another skill asks to create, complete, modify, or list to-dos."
+version: 1.3.0
 author: Rainbowbreeze
 license: MIT
 metadata:
   hermes:
-    tags: [productivity, task-management]
-    category: productivity
+    tags: [productivity, task-management, rainbowskills]
+    category: rainbowskills
 required_environment_variables:
   - name: BRAIN_TODOSDB_PATH
     prompt: Where can I store the list of to-dos?
@@ -18,6 +18,9 @@ required_environment_variables:
 # Todos Manager
 
 This skill governs how to manage, update, query, and remove to-do items.
+
+## Trigger
+Use this skill when the user or a companion skill asks to add, complete/remove, update, or query to-dos stored under `${BRAIN_TODOSDB_PATH}`.
 
 ## Core Principles
 1. **Strict Deduplication:** Always rely on the python script to parse the existing dataset and check against existing to-do slugs before appending new discoveries.
@@ -36,7 +39,7 @@ Depending on the `operation_mode`, the caller must also provide specific paramet
 This skill includes a dedicated Python CLI located at `scripts/todos_manager.py`. **Do not attempt to read, write, or modify the JSON files manually.** Always execute this script to perform operations.
 
 > [!IMPORTANT]
-> Because you might be invoked from anywhere in the workspace (e.g. the project root), **always dynamically resolve the absolute path** to `scripts/todos_manager.py` before running it.
+> **Always dynamically resolve `<path-to-skill>` relative to the installed skill directory** and invoke the bundled script with `python3 <path-to-skill>/scripts/todos_manager.py`.
 
 ### 1. Add a To-Do (`operation_mode: add`)
 When called to add a to-do, the caller MUST provide:
@@ -49,7 +52,7 @@ Optional parameters:
 
 Pass these parameters to the script's `add` command:
 ```bash
-${SCRIPT_PATH} add \
+python3 <path-to-skill>/scripts/todos_manager.py add \
     --title "Buy groceries" \
     --description "Milk, bread, and eggs" \
     --source "user-command" \
@@ -62,7 +65,7 @@ When called to complete or remove a to-do, the caller MUST provide:
 
 Pass this parameter to the script's `remove` command:
 ```bash
-${SCRIPT_PATH} remove --slug "20260830-buy-groceries"
+python3 <path-to-skill>/scripts/todos_manager.py remove --slug "20260830-buy-groceries"
 ```
 
 ### 3. Update a To-Do (`operation_mode: update`)
@@ -72,7 +75,7 @@ When called to update an existing to-do, the caller MUST provide:
 And at least one of the fields to update (`--title`, `--description`, `--due-date`, `--source`). To clear an optional field, provide an empty string.
 
 ```bash
-${SCRIPT_PATH} update --slug "20260830-buy-groceries" --title "Buy more groceries"
+python3 <path-to-skill>/scripts/todos_manager.py update --slug "20260830-buy-groceries" --title "Buy more groceries"
 ```
 
 ### 4. Query To-Dos (`operation_mode: query`)
@@ -80,7 +83,7 @@ When called to query to-dos, the caller can provide optional filters:
 - `source`
 
 ```bash
-${SCRIPT_PATH} query --source "user-command"
+python3 <path-to-skill>/scripts/todos_manager.py query --source "user-command"
 ```
 
 ## Supported Format

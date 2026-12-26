@@ -2,22 +2,26 @@
 name: collect-links
 description: >-
   Use this skill when the user provides one or more web links/URLs to store, save, bookmark, or summarize, or asks to save a link to the BRAIN links repository.
-version: 1.1.0
+version: 1.2.0
 author: Rainbowbreeze
+license: MIT
 metadata:
   hermes:
-    tags: [links, bookmarks, knowledge-capture, summary, deduplication, projects]
+    tags: [links, bookmarks, knowledge-capture, summary, deduplication, projects, rainbowskills]
     category: rainbowskills
 required_environment_variables:
   - name: BRAIN_LINKS_PATH
     prompt: Links folder in the BRAIN knowledge repository
-    help: Define where the links folder should be located, e.g., /opt/data/BRAIN/links or ${WORKSPACE_ROOT}/rainbow-llm-wiki/BRAIN/links
+    help: Define where the links folder should be located, e.g., /opt/data/BRAIN/links
     required_for: full functionality
 ---
 
 # Collect Links (`collect-links`)
 
 This skill handles saving, inspecting, summarizing, deduplicating, project-associating, and indexing user-provided URLs in the directory specified by `${BRAIN_LINKS_PATH}`.
+
+## Trigger
+Use this skill when the user shares one or more web URLs to bookmark, save, store, or summarize into the BRAIN links repository under `${BRAIN_LINKS_PATH}`.
 
 ## Capability Bootstrapping
 
@@ -45,16 +49,17 @@ When the user provides one or more web links or URLs to store:
 ### 1. Deduplication Check & Web Content Extraction
 - **Deduplication Check**:
   - Before fetching or storing a new link, inspect `${BRAIN_LINKS_PATH}/links.md` and existing files in `${BRAIN_LINKS_PATH}/summaries/` to verify that the URL is **not duplicated**.
-  - If the URL is already stored, notify the user immediately with the link to the existing summary page and ask whether they want to update/enrich the existing summary or cancel.
+  - If the URL is already stored, notify the user immediately with the link to the existing summary page (wrapping any raw web URL in angle brackets, e.g., `<https://example.com>`, to suppress chat link previews) and ask whether they want to update/enrich the existing summary or cancel.
 - **Extract & Fetch Web Content**:
   - If not duplicated, extract the URL(s) from the user's request.
-  - Use your web reading / content fetching tool (`read_url_content` or equivalent HTTP/browser tool) to fetch the HTML content, text, title, and metadata of the target URL.
+  - Use `web_extract` (or the harness's configured HTTP/web-fetching tool) to fetch the HTML content, text, title, and metadata of the target URL.
   - **Fallback Handling**: If fetching the URL fails (e.g., paywall, 403 Forbidden, bot protection, or JavaScript-heavy site without tool support), inspect the URL structure and ask the user for a brief page title or key context so the link can still be stored cleanly.
 
 ### 2. Interactive Project Association (`manage-projects` Query)
 - **Ask for Project Association**: Explicitly ask the user if the link should be added/associated to a specific project in their BRAIN repository.
 - **Query Active Projects**:
   - If the user confirms they want to associate the link to a project, **and they do not explicitly provide the project name**, invoke/query the existing active projects using the `manage-projects` skill (`List Active Projects` capability) and present the formatted list of active projects to the user.
+  - **Fallback**: If the `manage-projects` skill is not installed or unavailable, simply ask the user directly for the project name(s) (or let them skip project association) without halting the workflow.
   - Wait for the user to specify one or more projects from the list (or provide project names).
 - **Collect Specified Projects**: Store the list of associated projects to be included in the YAML frontmatter (`projects: [...]`) and master index entry.
 
@@ -106,9 +111,16 @@ When the user provides one or more web links or URLs to store:
   ```
 
 ### 5. Confirm & Report
-- Provide the user with a rich confirmation report showing:
-  - **Page Title & URL**
-  - **Created Summary File**: `${BRAIN_LINKS_PATH}/summaries/YYYYMMDD-<link-slug>.md`
-  - **Tags & Associated Projects**
-  - **Executive Takeaway**: A concise summary of the link's primary message or utility.
-  - **Structured Breakdown**: The core ideas, methods, arguments, or technical highlights presented in the link (mirroring the `## Detailed Notes & Highlights` section).
+- Omit conversational filler and output the confirmation strictly using this Markdown template (always wrapping web URLs in angle brackets `<URL>` to suppress chat link previews):
+  ```markdown
+  ### Link Saved: [Page Title]
+  - **URL:** <[URL]>
+  - **Summary File:** `${BRAIN_LINKS_PATH}/summaries/YYYYMMDD-<link-slug>.md`
+  - **Tags:** `#tag1`, `#tag2`
+  - **Projects:** `Project 1`, `Project 2` (omit line if none)
+  - **Executive Takeaway:** [Concise 1–2 sentence summary]
+
+  #### Detailed Notes & Highlights
+  - [Key point 1]
+  - [Key point 2]
+  ```

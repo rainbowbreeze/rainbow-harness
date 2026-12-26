@@ -14,7 +14,8 @@ Across all skills in this repository, the following design principles and conven
 
 * **[aphorism-tracker](./aphorism-tracker/)**: Use to save text/image quotes or aphorisms to the BRAIN.
 * **[collect-links](./collect-links/)**: Use this skill when the user provides one or more web links/URLs to store, save, bookmark, or summarize, or asks to save a link to the BRAIN links repository.
-* **[events-manager](./events-manager/)**: Add, remove and query a list of events across different categories, like concerts, sports, social events, etc.
+* **[daily-cogito](./daily-cogito/)**: Use this skill when the user wants to extract wisdom or add a new thought (from a text snippet or a YouTube video) to their archive, or retrieve a random saved thought.
+* **[events-manager](./events-manager/)**: Manage a categorized local database of events (add, remove, query, and archive) across concerts, sports, cultural, and social events.
 * **[events-report-pavia](./events-report-pavia/)**: Generates a structured daily report in Italian about upcoming events in Milan and Pavia using specific sources.
 * **[food-habit-tracker](./food-habit-tracker/)**: Use when the user shares a food photo, describes a meal in text or voice, or asks for a weekly food summary. Identifies dishes and ingredients and logs them in Italian to weekly files under `${BRAIN_FOODTRACKER_PATH}`.
 * **[gas-process-updates](./gas-process-updates/)**: Processes new GAS updates from GAS' mailing list, updates the BRAIN knowledge base, and generates a summary and daily bulletin.
@@ -23,8 +24,12 @@ Across all skills in this repository, the following design principles and conven
 * **[manage-projects](./manage-projects/)**: Use this skill when the user asks to list active projects, create a new project, archive an existing project, append ideas, tasks, or updates to a project, or ingest a meeting transcription of a project to extract discussion summaries, attendees, key facts, decisions, and action items.
 * **[news-report-pavia](./news-report-pavia/)**: Generates a structured daily report in Italian about Pavia city and its province using specific sources.
 * **[newsletter-triage](./newsletter-triage/)**: Reads unread newsletter emails from the configured email inbox, extracts key takeaways for each discussed topic, and generates a concise triage summary with title, arrival date, and author/sender so the user can quickly decide what to read in full.
+* **[octopus-energy-rate-check](./octopus-energy-rate-check/)**: Fetches the latest Octopus Energy Italy fixed electricity tariff and compares it against the user's reference contract rate stored in memory.
 * **[personal-journal](./personal-journal/)**: Use when processing, correcting, and formatting entries for the user's personal journal from either plain text messages or voice notes (including Hermes STT transcriptions), especially when triggered by phrases like 'Aggiungi al mio diario', 'Segna nel diario', 'Nota per il diario', 'Add to my journal', or 'Add to my diary'. Handles optional STT transcription errors, structures monthly log entries, and maintains durable facts.
 * **[shopping-list](./shopping-list/)**: Use this skill when the user asks to add items to the shopping list, says something ran out, registers or saves habitual products into the catalog without adding them to the list, checks what needs to be bought, browses or updates recurring product preferences (brand, package size/format, store, estimated price, or multiple online URLs), filters by store, or closes a completed shopping trip.
+* **[todos-manager](./todos-manager/)**: Manage a local to-do list (add, remove, update, and query tasks) stored in the BRAIN repository.
+* **[yellowfamily-agenda-tomorrow](./yellowfamily-agenda-tomorrow/)**: Generates the daily agenda in Italian for the YellowFamily, consolidating calendar events and BRAIN TODOs.
+* **[yellowfamily-inbox-triage](./yellowfamily-inbox-triage/)**: Scans YellowFamily emails to distinguish between appointments (calendar events) and tasks (TODOs) and cleans up expired tasks.
 * **[youtube-creators-summary](./youtube-creators-summary/)**: Use this skill when the user asks to generate a daily intelligence report of new YouTube videos from a specific list of technical and financial creators.
 
 ## Installation

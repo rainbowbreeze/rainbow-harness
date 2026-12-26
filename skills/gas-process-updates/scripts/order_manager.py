@@ -52,8 +52,8 @@ class OrderArgs(argparse.Namespace):
     """Typed CLI arguments parsed by argparse."""
 
     action: Literal["insert", "archive", "delete", "check"]
-    data: str
-    fornitore: str
+    data: str | None = None
+    fornitore: str | None = None
 
 
 def _get_ordini_paths() -> tuple[str, str]:
@@ -176,39 +176,103 @@ def save_json(path: str, data: object) -> None:
 
 
 def insert_order(order_data: OrderRecord) -> str:
-    """Insert a new order record into the `'aperti'` section of `correnti.json`."""
+    """Insert or update (upsert) an order record in the `'aperti'` section of `correnti.json`."""
     correnti_file, _ = _get_ordini_paths()
     correnti = _load_correnti(correnti_file)
+    fornitore_raw = order_data.get("Fornitore")
+    fornitore_key = fornitore_raw.strip().casefold() if isinstance(fornitore_raw, str) else ""
+
+    # Deduplicate by supplier name (case-insensitive) inside 'aperti', updating in place.
+    if fornitore_key:
+        for idx, existing in enumerate(correnti["aperti"]):
+            existing_name = existing.get("Fornitore")
+            if isinstance(existing_name, str) and existing_name.strip().casefold() == fornitore_key:
+                merged: OrderRecord = {**existing, **order_data}
+                correnti["aperti"][idx] = merged
+                save_json(correnti_file, correnti)
+                return f"Ordine per '{order_data.get('Fornitore')}' aggiornato con successo in 'aperti'."
+
     correnti["aperti"].append(order_data)
     save_json(correnti_file, correnti)
     return f"Ordine per '{order_data.get('Fornitore')}' inserito con successo in 'aperti'."
 
 
 def archive_expired() -> str:
-    """Move orders with a past `Data Consegna` from `correnti.json` to `storico.json`."""
+    """Transition expired `'aperti'` orders and archive past `'chiusi_in_attesa_consegna'` orders."""
     correnti_file, storico_file = _get_ordini_paths()
     correnti = _load_correnti(correnti_file)
     storico = _load_storico(storico_file)
 
-    today_str = _today_rome().isoformat()
+    today_date = _today_rome()
+    today_str = today_date.isoformat()
+
+    # Step 1: Move open orders whose validated ISO 'Data Chiusura' is strictly before today
+    # into 'chiusi_in_attesa_consegna'.
+    still_open: list[OrderRecord] = []
+    newly_closed: list[OrderRecord] = []
+    for order in correnti["aperti"]:
+        close_date = order.get("Data Chiusura")
+        parsed_close: date | None = None
+        if isinstance(close_date, str):
+            stripped_close = close_date.strip()
+            if stripped_close and stripped_close != "Da definire":
+                try:
+                    parsed_close = date.fromisoformat(stripped_close)
+                except ValueError:
+                    print(
+                        f"Warning: Ignoring non-ISO 'Data Chiusura' value '{close_date}' "
+                        f"for supplier '{order.get('Fornitore', 'UNKNOWN')}'.",
+                        file=sys.stderr,
+                    )
+        if parsed_close is not None and parsed_close < today_date:
+            newly_closed.append(order)
+        else:
+            still_open.append(order)
+
+    if newly_closed:
+        correnti["aperti"] = still_open
+        correnti["chiusi_in_attesa_consegna"].extend(newly_closed)
+
+    # Step 2: Archive waiting-for-delivery orders whose validated ISO 'Data Consegna' is strictly before today.
     new_chiusi: list[OrderRecord] = []
     to_archive: list[OrderRecord] = []
-
-    # Archive orders waiting for delivery whose delivery date is strictly before today.
     for order in correnti["chiusi_in_attesa_consegna"]:
         delivery_date = order.get("Data Consegna")
-        if isinstance(delivery_date, str) and delivery_date and delivery_date < today_str:
+        parsed_delivery: date | None = None
+        if isinstance(delivery_date, str):
+            stripped_date = delivery_date.strip()
+            if stripped_date and stripped_date != "Da definire":
+                try:
+                    parsed_delivery = date.fromisoformat(stripped_date)
+                except ValueError:
+                    print(
+                        f"Warning: Ignoring non-ISO 'Data Consegna' value '{delivery_date}' "
+                        f"for supplier '{order.get('Fornitore', 'UNKNOWN')}'.",
+                        file=sys.stderr,
+                    )
+        if parsed_delivery is not None and parsed_delivery < today_date:
             to_archive.append(order)
         else:
             new_chiusi.append(order)
 
-    if to_archive:
+    if to_archive or newly_closed:
         correnti["chiusi_in_attesa_consegna"] = new_chiusi
-        storico.extend(to_archive)
+        if to_archive:
+            storico.extend(to_archive)
+            # Save storico before correnti so archived orders are never lost on write failure.
+            save_json(storico_file, storico)
         save_json(correnti_file, correnti)
-        save_json(storico_file, storico)
-        return f"Storicizzati {len(to_archive)} ordini (consegna precedente al {today_str})."
-    return "Nessun ordine scaduto da storicizzare."
+        messages: list[str] = []
+        if newly_closed:
+            messages.append(
+                f"Spostati {len(newly_closed)} ordini chiusi in 'chiusi_in_attesa_consegna'."
+            )
+        if to_archive:
+            messages.append(
+                f"Storicizzati {len(to_archive)} ordini (consegna precedente al {today_str})."
+            )
+        return " ".join(messages)
+    return "Nessun ordine scaduto da aggiornare o storicizzare."
 
 
 def delete_order(fornitore: str) -> str:
@@ -300,6 +364,8 @@ def main() -> None:
 
     try:
         if args.action == "insert":
+            if args.data is None:
+                raise ValueError("--data is required for 'insert'.")
             raw_order: object = json.loads(args.data)
             if not isinstance(raw_order, dict):
                 raise ValueError("--data must be a JSON object.")
@@ -308,6 +374,8 @@ def main() -> None:
         elif args.action == "archive":
             print(archive_expired())
         elif args.action == "delete":
+            if args.fornitore is None:
+                raise ValueError("--fornitore is required for 'delete'.")
             print(delete_order(args.fornitore))
         elif args.action == "check":
             print(check_deadlines())

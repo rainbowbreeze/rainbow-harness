@@ -8,7 +8,9 @@ import json
 import os
 import re
 import sys
+import tempfile
 from typing import Final, Literal
+import unicodedata
 
 
 TodoSource = Literal["email", "user-command", "unknown"]
@@ -40,12 +42,13 @@ def lint_todos(data: object) -> list[str]:
             errors.append(f"Todo at index {i} is not an object.")
             continue
 
+        todo_dict: dict[str, object] = {str(k): v for k, v in todo.items()}
         for field in REQUIRED_FIELDS:
-            val = todo.get(field)
+            val = todo_dict.get(field)
             if not val or not str(val).strip():
                 errors.append(f"Todo at index {i} is missing or has empty required field: '{field}'")
 
-        raw_slug = todo.get("slug", "")
+        raw_slug = todo_dict.get("slug", "")
         slug = str(raw_slug) if raw_slug else ""
 
         if slug:
@@ -54,14 +57,14 @@ def lint_todos(data: object) -> list[str]:
             slugs.add(slug)
 
         # Check source validity
-        source = todo.get("source")
+        source = todo_dict.get("source")
         if source and source not in VALID_SOURCES:
             errors.append(
                 f"Todo at index {i} has invalid source '{source}'. Must be one of: email, user-command, unknown."
             )
 
         # Check due date logical consistency
-        due_date = todo.get("due_date")
+        due_date = todo_dict.get("due_date")
         if due_date:
             if not isinstance(due_date, str):
                 errors.append(f"Todo at index {i} has invalid due_date format: '{due_date}'. Expected YYYY-MM-DD.")
@@ -75,9 +78,12 @@ def lint_todos(data: object) -> list[str]:
 
 
 def generate_slug(title: str, creation_date: str) -> str:
-    """Generate a kebab-case slug from creation date (YYYYMMDD) and title."""
+    """Generate a kebab-case ASCII slug from creation date (YYYYMMDD) and title."""
     date_formatted = creation_date.replace("-", "")
-    title_slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    # Decompose accented characters (e.g., àèéìòù -> aeeiou) before stripping non-ASCII.
+    normalized = unicodedata.normalize("NFKD", title)
+    ascii_title = "".join(ch for ch in normalized if not unicodedata.combining(ch))
+    title_slug = re.sub(r"[^a-z0-9]+", "-", ascii_title.lower()).strip("-")
     return f"{date_formatted}-{title_slug}"
 
 
@@ -92,19 +98,30 @@ def get_db_path() -> str:
 
 
 def load_todos(db_path: str) -> list[TodoItem]:
-    """Load todos from the JSON file."""
+    """Load todos from the JSON file, failing closed on corruption or I/O errors."""
     if not os.path.exists(db_path):
         return []
 
     try:
         with open(db_path, "r", encoding="utf-8") as f:
             raw: object = json.load(f)
-    except json.JSONDecodeError:
-        print(f"Warning: The file {db_path} is not valid JSON. Starting fresh.", file=sys.stderr)
-        return []
+    except json.JSONDecodeError as exc:
+        print(
+            f"Error: The file '{db_path}' contains invalid JSON ({exc}). Aborting to prevent data loss.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    except OSError as exc:
+        print(f"Error: Unable to read '{db_path}': {exc}", file=sys.stderr)
+        sys.exit(1)
 
     if not isinstance(raw, list):
-        return []
+        print(
+            f"Error: Expected a JSON array in '{db_path}', got {type(raw).__name__}. Aborting to prevent data loss.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     result: list[TodoItem] = []
     for item in raw:
         if isinstance(item, dict):
@@ -113,7 +130,7 @@ def load_todos(db_path: str) -> list[TodoItem]:
 
 
 def save_todos(db_path: str, todos: Sequence[TodoItem]) -> None:
-    """Save todos to the JSON file after linting them for consistency."""
+    """Atomically save todos to the JSON file after linting them for consistency."""
     todo_list = list(todos)
     errors = lint_todos(todo_list)
     if errors:
@@ -122,9 +139,32 @@ def save_todos(db_path: str, todos: Sequence[TodoItem]) -> None:
             print(f" - {err}", file=sys.stderr)
         sys.exit(1)
 
-    os.makedirs(os.path.dirname(db_path), exist_ok=True)
-    with open(db_path, "w", encoding="utf-8") as f:
-        json.dump(todo_list, f, indent=2, ensure_ascii=False)
+    parent_dir = os.path.dirname(db_path) or "."
+    tmp_path: str | None = None
+    try:
+        os.makedirs(parent_dir, exist_ok=True)
+        # Write to a temporary file in the same directory and atomically replace db_path.
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=parent_dir,
+            prefix=".todos.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp_file:
+            tmp_path = tmp_file.name
+            json.dump(todo_list, tmp_file, indent=2, ensure_ascii=False)
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
+        os.replace(tmp_path, db_path)
+    except OSError as exc:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+        print(f"Error: Unable to write '{db_path}': {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 def cmd_add(args: TodoArgs) -> None:
@@ -186,6 +226,18 @@ def cmd_remove(args: TodoArgs) -> None:
 
 def cmd_update(args: TodoArgs) -> None:
     """Handle the 'update' operation mode."""
+    if (
+        args.title is None
+        and args.description is None
+        and args.due_date is None
+        and args.source is None
+    ):
+        print(
+            "Error: At least one field (--title, --description, --due-date, or --source) must be provided to update.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     db_path = get_db_path()
     todos = load_todos(db_path)
 

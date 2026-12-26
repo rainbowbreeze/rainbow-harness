@@ -76,9 +76,14 @@ class TestExtractMessages(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, msg=f"stderr: {result.stderr}")
 
-        parsed: object = json.loads(result.stdout)
-        self.assertIsInstance(parsed, list)
-        assert isinstance(parsed, list)
+        parsed_raw: object = json.loads(result.stdout)
+        if not isinstance(parsed_raw, list):
+            raise AssertionError(f"Expected JSON list, got {type(parsed_raw).__name__}")
+        parsed: list[dict[str, object]] = [
+            {str(k): v for k, v in item.items()}
+            for item in parsed_raw
+            if isinstance(item, dict)
+        ]
         self.assertEqual(len(parsed), 2)
 
         first = parsed[0]

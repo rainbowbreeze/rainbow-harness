@@ -208,8 +208,10 @@ class TestProjectsManager(unittest.TestCase):
         (self.root / "202612-rogue-folder").mkdir()
         res_disc = self.run_cli("list")
         disc_data = _parse_json_object(res_disc.stdout)
-        discrepancies = disc_data["discrepancies"]
-        assert isinstance(discrepancies, dict)
+        raw_discrepancies = disc_data["discrepancies"]
+        if not isinstance(raw_discrepancies, dict):
+            raise AssertionError(f"Expected dict for discrepancies, got {type(raw_discrepancies).__name__}")
+        discrepancies: dict[str, object] = {str(k): v for k, v in raw_discrepancies.items()}
         self.assertIn("202612-rogue-folder", _as_str_list(discrepancies["missing_from_index"]))
 
     def test_save_resource_and_meeting_with_collisions_and_merge(self) -> None:

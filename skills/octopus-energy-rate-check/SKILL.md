@@ -3,11 +3,11 @@ name: octopus-energy-rate-check
 description: Fetches the latest electricity tariff price from Octopus Energy and compares it against the user's reference contract rate. Use this skill when the user asks to check Octopus Energy prices, update their stored reference electricity rate, check if the fixed electricity rate dropped, or when monitoring energy rates on a recurring schedule.
 author: Rainbowbreeze
 license: MIT
-version: 1.0.0
+version: 1.1.0
 metadata:
   hermes:
     category: rainbowskills
-    tags: [price-tracker]
+    tags: [price-tracker, rainbowskills]
 ---
 
 # Octopus Energy Rate Check
@@ -28,12 +28,15 @@ Use this skill when:
    - **Direct Update Request**: If the user explicitly provides a new contract rate (e.g., *"Set my Octopus rate to 0.1815"*), normalize the decimal separator to a dot (`.`), save the float to agent memory under `OCTOPUS_ENERGY_CONTRACT_RATE`, confirm the update in one line, and stop (unless they also asked to check the current web rate).
    - **Lookup**: Inspect agent memory for `OCTOPUS_ENERGY_CONTRACT_RATE`.
    - **Missing Rate**: If `OCTOPUS_ENERGY_CONTRACT_RATE` is not found in memory:
-     - Ask the user: *"What is your current electricity contract rate in €/kWh? I will save it to memory as `OCTOPUS_ENERGY_CONTRACT_RATE`."*
-     - Wait for the user's reply, normalize any comma decimal separator to a dot (e.g., `0,195` -> `0.195`), store it in agent memory as `OCTOPUS_ENERGY_CONTRACT_RATE`, and proceed to Step 2.
+     - **Scheduled / Non-Interactive Run**: Do not hang waiting for input; immediately notify the user concisely:
+       `⚠️ Reference rate OCTOPUS_ENERGY_CONTRACT_RATE is not set in memory. Please reply with your current electricity contract rate in €/kWh so I can start monitoring Octopus Fissa.`
+       and stop.
+     - **Interactive Run**: Ask the user: *"What is your current electricity contract rate in €/kWh? I will save it to memory as `OCTOPUS_ENERGY_CONTRACT_RATE`."* Wait for their reply, normalize any comma decimal separator to a dot (e.g., `0,195` -> `0.195`), store it in agent memory as `OCTOPUS_ENERGY_CONTRACT_RATE`, and proceed to Step 2.
 
 2. **Extract Current Electricity Rate from Web (with URL Fallback)**:
    - Primary URL: `<https://octopusenergy.it/le-nostre-tariffe>`
-   - Use `web_extract` on the primary URL to find the **"Octopus Fissa"** (e.g., *"Octopus Fissa 24M"* or *"Octopus Fissa 12M"*) electricity section.
+   - Use `web_extract` on the primary URL to find the **"Octopus Fissa"** electricity section.
+   - **Plan Selection (12M vs 24M)**: If both *"Octopus Fissa 12M"* and *"Octopus Fissa 24M"* appear on the page, prefer **Octopus Fissa 12M** (standard fixed reference plan); if only one fixed residential plan is offered, extract that one.
    - **Extraction Guardrails**:
      - Extract ONLY the **Electricity raw material price (*Materia prima Luce*)** in `€/kWh`.
      - Ignore monthly commercialization fees (*Commercializzazione*), Gas rates (`€/Smc`), and *PLACET Fissa* plans.
@@ -49,10 +52,10 @@ Use this skill when:
 
 3. **Compare Rates**:
    - Compare the normalized extracted `current_rate` against `reference_rate` (`OCTOPUS_ENERGY_CONTRACT_RATE`).
-   - Calculate `drop = reference_rate - current_rate` and `pct = (drop / reference_rate) * 100`.
+   - Calculate `drop = reference_rate - current_rate` (rounded to **4 decimal places**, e.g., `0.0125`) and `pct = (drop / reference_rate) * 100` (rounded to **1 decimal place**, e.g., `6.9`).
 
 4. **Output Results (Strict Minimalist Template)**:
-   - Always output the result (including on scheduled runs). Do NOT include conversational filler, greetings, or extra tariff conditions.
+   - Always output the result (including on scheduled runs — intentional daily heartbeat exception to the silent-cron rule). Do NOT include conversational filler, greetings, or extra tariff conditions.
    - **If `current_rate >= reference_rate`**:
      ```markdown
      ⚡ **Octopus Fissa**: [current_rate] €/kWh (Your rate: [reference_rate] €/kWh)

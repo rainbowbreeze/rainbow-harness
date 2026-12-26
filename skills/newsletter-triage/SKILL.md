@@ -1,12 +1,12 @@
 ---
 name: newsletter-triage
-description: "Reads unread newsletter emails from the configured email inbox, extracts key takeaways for each discussed topic, and generates a concise triage summary so the user can quickly decide what to read in full. Use this skill when the user or a cronjob ask to triage, summarize, review, or digest recent newsletters."
-version: 1.13.0
+description: "Reads unread newsletter emails from the configured email inbox, extracts key takeaways for each discussed topic, and generates a concise triage summary so the user can quickly decide what to read in full. Use this skill when the user or a cron job asks to triage, summarize, review, or digest recent newsletters."
+version: 1.13.1
 author: Rainbowbreeze
 license: MIT
 metadata:
   hermes:
-    tags: [newsletter, email, triage, summary]
+    tags: [newsletter, email, triage, summary, rainbowskills]
     category: rainbowskills
 ---
 

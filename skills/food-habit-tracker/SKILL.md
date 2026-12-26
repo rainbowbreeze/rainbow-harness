@@ -1,12 +1,12 @@
 ---
 name: food-habit-tracker
 description: "Use when the user shares a food photo, describes a meal in text or voice (e.g., 'Segna nei pasti', 'Ho mangiato...', 'Log this meal', 'Track this food'), or asks for a weekly food summary. Identifies dishes and ingredients and logs them in Italian to weekly files under ${BRAIN_FOODTRACKER_PATH}."
-version: 1.1.0
+version: 1.2.0
 author: Rainbowbreeze
 license: MIT
 metadata:
   hermes:
-    tags: [nutrition, habits, vision, tracking, logging]
+    tags: [nutrition, habits, vision, tracking, logging, rainbowskills]
     category: rainbowskills
 required_environment_variables:
   - name: BRAIN_FOODTRACKER_PATH

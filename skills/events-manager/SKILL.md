@@ -1,25 +1,26 @@
 ---
 name: events-manager
-description: Add, remove and query a list of events across different categories, like concerts, sports, social events, etc.
-version: 1.3.0
+description: "Manage a categorized local database of events (add, remove, query, and archive). Use this skill when the user or another skill asks to save, look up, remove, or archive concerts, sports, cultural, or social events."
+version: 1.4.0
 author: Rainbowbreeze
 license: MIT
 metadata:
   hermes:
-    tags: [journalism, news, events]
+    tags: [journalism, news, events, rainbowskills]
     category: rainbowskills
 required_environment_variables:
   - name: BRAIN_EVENTSDB_PATH
-    prompt: Folder to store events in the BRAIN knowledge repository 
+    prompt: Folder to store events in the BRAIN knowledge repository
     help: Define where the event database stores data, generally /opt/data/BRAIN/events-db
     required_for: full functionality
 ---
 
-
-
 # Local Events Manager
 
 This skill governs how you manage, update, query, and deduplicate local event datasets for various geographic regions.
+
+## Trigger
+Use this skill when the user or a companion skill asks to add, remove, query, or archive local events in `${BRAIN_EVENTSDB_PATH}`.
 
 ## Core Principles
 1. **Strict Deduplication:** Always parse the existing dataset and check against existing event slugs and URLs before appending new discoveries.
@@ -37,7 +38,7 @@ Depending on the `operation_mode`, the caller must also provide specific paramet
 This skill includes a dedicated Python CLI located at `scripts/events_manager.py`. **Do not attempt to read, write, or modify the JSON event files manually.** Always execute this script to perform operations, as it safely handles slug generation, strict deduplication, and overlapping date queries.
 
 > [!IMPORTANT]
-> Because you might be invoked from anywhere in the workspace (e.g. the project root), **always dynamically resolve the absolute path** to `scripts/events_manager.py` before running it, rather than blindly copying the relative path examples below. 
+> **Always dynamically resolve `<path-to-skill>` relative to the installed skill directory** and invoke the bundled script with `python3 <path-to-skill>/scripts/events_manager.py`.
 
 ### 1. Add an Event (`operation_mode: add`)
 When called to add an event, the caller MUST provide the following parameters:
@@ -50,7 +51,7 @@ When called to add an event, the caller MUST provide the following parameters:
 
 Pass these parameters to the script's `add` command:
 ```bash
-${SCRIPT_PATH} --category <event_category> add \
+python3 <path-to-skill>/scripts/events_manager.py --category <event_category> add \
     --title "Event Title" \
     --start-date "YYYY-MM-DD" \
     --end-date "YYYY-MM-DD" \
@@ -71,10 +72,10 @@ OR BOTH:
 Pass these parameters to the script's `remove` command:
 ```bash
 # Using slug:
-${SCRIPT_PATH} --category <event_category> remove --slug "event-slug"
+python3 <path-to-skill>/scripts/events_manager.py --category <event_category> remove --slug "event-slug"
 
 # Using title and start date:
-${SCRIPT_PATH} --category <event_category> remove --title "Event Title" --start-date "YYYY-MM-DD"
+python3 <path-to-skill>/scripts/events_manager.py --category <event_category> remove --title "Event Title" --start-date "YYYY-MM-DD"
 ```
 
 ### 3. Query the List of Events (`operation_mode: query`)
@@ -82,9 +83,9 @@ When called to query events, the caller MUST provide the following parameters:
 - `start_date` (Format: YYYY-MM-DD)
 - `end_date` (Format: YYYY-MM-DD)
 
-Pass these parameters to the script's `query` command. It will output a JSON array of all events that intersect or overlap with the range.
+Pass these parameters to the script's `query` command. It will output a JSON array of all events that intersect or overlap with the range. When presenting queried event URLs directly to the user in chat, wrap each URL in angle brackets (e.g., `<https://example.com>`) to suppress link previews.
 ```bash
-${SCRIPT_PATH} --category <event_category> query --start-date "YYYY-MM-DD" --end-date "YYYY-MM-DD"
+python3 <path-to-skill>/scripts/events_manager.py --category <event_category> query --start-date "YYYY-MM-DD" --end-date "YYYY-MM-DD"
 ```
 
 ### 4. Archive Events (`operation_mode: archive`)
@@ -93,7 +94,7 @@ When called to archive past events, the caller MUST provide the following parame
 
 Pass this parameter to the script's `archive` command. The script will find all events that ended before this date, remove them from the active file, and append them to the `events_archive.json` file.
 ```bash
-${SCRIPT_PATH} --category <event_category> archive --before-date "YYYY-MM-DD"
+python3 <path-to-skill>/scripts/events_manager.py --category <event_category> archive --before-date "YYYY-MM-DD"
 ```
 
 ## Supported Format

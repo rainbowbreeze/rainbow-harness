@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from typing import Final, Literal
 
 
@@ -130,19 +131,30 @@ def get_db_path(category: str) -> str:
 
 
 def load_events(db_path: str) -> list[EventItem]:
-    """Load events from the JSON file."""
+    """Load events from the JSON file, failing closed on corruption or I/O errors."""
     if not os.path.exists(db_path):
         return []
 
     try:
         with open(db_path, "r", encoding="utf-8") as f:
             raw: object = json.load(f)
-    except json.JSONDecodeError:
-        print(f"Warning: The file {db_path} is not valid JSON. Starting fresh.", file=sys.stderr)
-        return []
+    except json.JSONDecodeError as exc:
+        print(
+            f"Error: The file '{db_path}' contains invalid JSON ({exc}). Aborting to prevent data loss.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    except OSError as exc:
+        print(f"Error: Unable to read '{db_path}': {exc}", file=sys.stderr)
+        sys.exit(1)
 
     if not isinstance(raw, list):
-        return []
+        print(
+            f"Error: Expected a JSON array in '{db_path}', got {type(raw).__name__}. Aborting to prevent data loss.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     result: list[EventItem] = []
     for item in raw:
         if isinstance(item, dict):
@@ -151,7 +163,7 @@ def load_events(db_path: str) -> list[EventItem]:
 
 
 def save_events(db_path: str, events: Sequence[EventItem]) -> None:
-    """Save events to the JSON file after linting them for consistency."""
+    """Atomically save events to the JSON file after linting them for consistency."""
     event_list = list(events)
     errors = lint_events(event_list)
     if errors:
@@ -160,9 +172,33 @@ def save_events(db_path: str, events: Sequence[EventItem]) -> None:
             print(f" - {err}", file=sys.stderr)
         sys.exit(1)
 
-    os.makedirs(os.path.dirname(db_path), exist_ok=True)
-    with open(db_path, "w", encoding="utf-8") as f:
-        json.dump(event_list, f, indent=2, ensure_ascii=False)
+    parent_dir = os.path.dirname(db_path) or "."
+    tmp_path: str | None = None
+    try:
+        os.makedirs(parent_dir, exist_ok=True)
+        # Write to a temporary file in the same directory and atomically swap it into place.
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=parent_dir,
+            prefix=".events.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp_file:
+            tmp_path = tmp_file.name
+            json.dump(event_list, tmp_file, indent=2, ensure_ascii=False)
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
+        os.replace(tmp_path, db_path)
+    except OSError as exc:
+        # Clean up any leftover temp file before reporting failure to stderr.
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+        print(f"Error: Unable to write '{db_path}': {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 def cmd_add(args: EventArgs) -> None:
@@ -290,10 +326,14 @@ def cmd_archive(args: EventArgs) -> None:
         sys.exit(1)
 
     db_path = get_db_path(args.category)
-    archive_path = db_path.replace("events.json", "events_archive.json")
+    archive_path = os.path.join(os.path.dirname(db_path), "events_archive.json")
 
     events = load_events(db_path)
     archive_events = load_events(archive_path)
+
+    # Track existing archive keys to avoid duplicate lint failures during archival.
+    archived_slugs: set[str] = {e["slug"] for e in archive_events if e.get("slug")}
+    archived_urls: set[str] = {e["fonte_url"] for e in archive_events if e.get("fonte_url")}
 
     active_events: list[EventItem] = []
     moved_count = 0
@@ -311,14 +351,22 @@ def cmd_archive(args: EventArgs) -> None:
             continue
 
         if ev_end < cutoff_date:
-            archive_events.append(event)
+            slug = event.get("slug", "")
+            url = event.get("fonte_url", "")
+            if slug not in archived_slugs and url not in archived_urls:
+                archive_events.append(event)
+                if slug:
+                    archived_slugs.add(slug)
+                if url:
+                    archived_urls.add(url)
             moved_count += 1
         else:
             active_events.append(event)
 
     if moved_count > 0:
-        save_events(db_path, active_events)
+        # Persist the archive first so active events are never lost if archive saving fails.
         save_events(archive_path, archive_events)
+        save_events(db_path, active_events)
 
     print(f"Archived {moved_count} events that ended before {args.before_date}.")
 

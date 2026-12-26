@@ -1,13 +1,13 @@
 ---
 name: gas-send-daily-updates
 description: Reads today's Italian daily bulletin from the BRAIN and emails it in HTML format to the GAS members via AgentMail MCP. Use this skill when distributing daily GAS communications, order statuses, and deadlines.
-version: 1.6.0
+version: 1.7.0
 author: Rainbowbreeze
 license: MIT
 metadata:
   hermes:
-    tags: ["GAS", "solidarity-buying-group", "communications"]
-    category: GAS
+    tags: ["GAS", "solidarity-buying-group", "communications", "rainbowskills"]
+    category: rainbowskills
 required_environment_variables:
   - name: BRAIN_ROOT_PATH
     prompt: Where is the root of the BRAIN knowledge base?
@@ -37,12 +37,13 @@ Use this skill during the day (e.g., via a cron job) or when the user asks to se
 
 ## Workflow
 
-1. **Check Daily Bulletin**:
-   - Check whether `${BRAIN_ROOT_PATH}/bulletin/YYYY-MM-DD-bulletin.md` exists for today's date (using Rome timezone CET/CEST).
-   - If the file does not exist, there are no updates for today. Respond with exactly `[SILENT]` (do not send any email) and stop execution.
+1. **Validate Environment & Check Daily Bulletin**:
+   - Verify that `${BRAIN_ROOT_PATH}` and `${GASTRONAUTI_RECIPIENT_EMAIL}` are set and non-empty. If either is missing, stop immediately and report an explicit error message to the user (in Italian).
+   - Check whether `${BRAIN_ROOT_PATH}/bulletin/YYYY-MM-DD-bulletin.md` exists for today's date using the **`Europe/Rome` (CET/CEST)** timezone.
+   - If the file does not exist or is empty/whitespace-only, there are no updates for today. Output exactly `[SILENT]` and nothing else (do not send any email) and stop execution.
 
 2. **Read and Send**:
-   - If the file exists, read the contents of `${BRAIN_ROOT_PATH}/bulletin/YYYY-MM-DD-bulletin.md`.
+   - Read the contents of `${BRAIN_ROOT_PATH}/bulletin/YYYY-MM-DD-bulletin.md`.
    - Convert the bulletin content from Markdown to HTML (preserving the original Italian text verbatim) following these rules:
      - Ignore horizontal rules (e.g., `---` or similar).
      - Convert standard Markdown elements (headings, lists, bold text, line breaks) into their corresponding HTML tags.
@@ -51,7 +52,8 @@ Use this skill during the day (e.g., via a cron job) or when the user asks to se
    - **Recipient**: `${GASTRONAUTI_RECIPIENT_EMAIL}`
    - **Subject (in Italian)**: `"Aggiornamenti GAS del [Giorno] [Mese]"` (e.g., `"Aggiornamenti GAS del 20 Agosto"`).
    - **Message Body (HTML, in Italian)**: The bulletin content converted to HTML.
-   - **Error Handling**: If the AgentMail MCP server is unavailable or returns an error while sending, stop execution and display an explicit error message (in Italian).
+   - **Error Handling**: If the AgentMail MCP server returns an error while sending, stop execution and display an explicit error message (in Italian).
 
 3. **Post-Send**:
    - Leave the bulletin file untouched in its original location. Do not delete or move it.
+   - Omit conversational filler and confirm delivery concisely in Italian: `Bollettino GAS del [Giorno Mese] inviato a ${GASTRONAUTI_RECIPIENT_EMAIL}.`

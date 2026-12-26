@@ -3,9 +3,10 @@ name: daily-cogito
 description: "Use this skill when the user wants to extract wisdom or add a new thought (from a text snippet or a YouTube video) to their archive, or when they ask to retrieve a random thought or wisdom from the archive."
 author: Rainbowbreeze
 license: MIT
-version: 1.0.6
+version: 1.1.0
 metadata:
   hermes:
+    tags: [wisdom, thoughts, youtube, archive, rainbowskills]
     category: rainbowskills
 required_environment_variables:
   - name: BRAIN_WISDOMDB_PATH
@@ -26,21 +27,42 @@ Use this skill when:
 - The user asks to retrieve a random thought.
 
 ## Workflow for Adding a YouTube Video
-1. **Check if Already Added**: First, check if the video has already been added to the archive by running `python3 scripts/manage_archive.py --action check --url "<VIDEO_URL>"`. If the script returns `EXISTS`, inform the user that the video is already in the archive and abort the workflow. If it returns `NOT_FOUND`, proceed to the next step.
-2. **Summarize Video**: Delegate the summarization of the video to the existing video summarization skill. Instruct it to extract exactly five key topics and any aphorisms or quotes from philosophers or authors. Ensure the summary is detailed, but not extremely detailed.
-3. **Present for Review**: Present the returned summarization to the user.
-4. **Ask for Confirmation**: Ask the user for confirmation to store it, whether they want to cancel the operation, or if they have any changes to the content before storing it. Wait for the user's reply.
-5. **Store Thought**: Once approved or modified by the user, execute `scripts/manage_archive.py` using `python3 scripts/manage_archive.py --action add --body "<FINALIZED_BODY>" --url "<VIDEO_URL>"`. Ensure that environment variable `${BRAIN_WISDOMDB_PATH}` is available.
-6. **Confirm Success**: Confirm success to the user.
+1. **Check if Already Added**: First, dynamically resolve `<path-to-skill>` relative to the installed skill directory and check if the video is already in the archive by running `python3 <path-to-skill>/scripts/manage_archive.py --action check --url "<VIDEO_URL>"`. If the script returns `EXISTS`, inform the user that the video is already in the archive and abort the workflow. If it returns `NOT_FOUND`, proceed to the next step.
+2. **Summarize Video**: Delegate summarization to the YouTube/video summarization skill or transcript tool configured in the harness (e.g., `youtube-video-summarizer`). If no video summarization skill/tool is available or extraction fails, stop immediately and inform the user clearly instead of guessing the video content. Instruct it to extract exactly five key topics and any aphorisms or quotes from philosophers or authors (detailed, but concise).
+3. **Present for Review**: Present the draft using this Markdown template:
+   ```markdown
+   ### Temi Principali
+   1. **[Tema 1]**: [Sintesi]
+   2. **[Tema 2]**: [Sintesi]
+   3. **[Tema 3]**: [Sintesi]
+   4. **[Tema 4]**: [Sintesi]
+   5. **[Tema 5]**: [Sintesi]
+
+   ### Citazioni e Aforismi
+   - *"[Citazione]"* — [Autore]
+   ```
+4. **Ask for Confirmation**: Ask the user for confirmation to store it, cancel, or edit before saving. Wait for the user's reply.
+5. **Store Thought**: Once approved or modified by the user, prefer passing multiline/quoted content safely via `--body-file` (or stdin `--body-file -`) rather than raw shell-quoted `--body`:
+   ```bash
+   python3 <path-to-skill>/scripts/manage_archive.py --action add --body-file - --url "<VIDEO_URL>" <<'EOF'
+   <FINALIZED_BODY>
+   EOF
+   ```
+   Ensure `${BRAIN_WISDOMDB_PATH}` is set.
+6. **Confirm Success**: Confirm success concisely to the user.
 
 ## Workflow for Adding Text
-1. **Summarize Text**: Analyze the provided text and summarize it into exactly five key topics. Ensure the summary is detailed, but not extremely detailed.
-2. **Extract Quotes**: Extract any aphorisms or quotes and list them below the key topics.
-3. **Present for Review**: Present the summarization to the user.
-4. **Ask for Confirmation**: Ask the user for confirmation to store it, whether they want to cancel the operation, or if they have any changes to the content before storing it. Wait for the user's reply.
-5. **Store Thought**: Once approved or modified by the user, execute `scripts/manage_archive.py` using `python3 scripts/manage_archive.py --action add --body "<FINALIZED_BODY>"`. If a source URL was provided, include it with `--url "<SOURCE_URL>"`. Ensure that environment variable `${BRAIN_WISDOMDB_PATH}` is available.
-6. **Confirm Success**: Confirm success to the user.
+1. **Summarize Text**: Analyze the provided text and summarize it into exactly five key topics plus any aphorisms or quotes.
+2. **Present for Review**: Present the draft using the same Markdown template as Step 3 above (`### Temi Principali` + `### Citazioni e Aforismi`).
+3. **Ask for Confirmation**: Ask the user for confirmation to store it, cancel, or edit before saving. Wait for the user's reply.
+4. **Store Thought**: Once approved, dynamically resolve `<path-to-skill>` and pass the body via `--body-file -` (including `--url "<SOURCE_URL>"` if a URL was provided). Ensure `${BRAIN_WISDOMDB_PATH}` is set.
+5. **Confirm Success**: Confirm success concisely to the user.
 
 ## Workflow for Retrieving a Random Thought
-1. **Retrieve Thought**: Execute `scripts/manage_archive.py` using `python3 scripts/manage_archive.py --action random`. Ensure that environment variable `${BRAIN_WISDOMDB_PATH}` is available.
-2. **Present Thought**: Display the retrieved thought to the user (excluding the submission date). Ensure to include the source URL if present, wrapping it in angle brackets (e.g., `<URL>`) to prevent chat clients from generating link previews.
+1. **Retrieve Thought**: Dynamically resolve `<path-to-skill>` relative to the installed skill directory and run `python3 <path-to-skill>/scripts/manage_archive.py --action random`. Ensure `${BRAIN_WISDOMDB_PATH}` is set.
+2. **Present Thought**: Omit conversational filler and output strictly using this template (omitting the `Fonte` line if no URL is present; always wrapping URLs in angle brackets `<URL>` to suppress chat link previews):
+   ```markdown
+   [Body]
+
+   **Fonte:** <[URL]>
+   ```

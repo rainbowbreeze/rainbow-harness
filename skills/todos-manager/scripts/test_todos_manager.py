@@ -121,6 +121,46 @@ class TestTodosManager(unittest.TestCase):
             data_empty = _parse_json_list(f.read())
             self.assertEqual(len(data_empty), 0)
 
+    def test_italian_accented_slug_normalization(self) -> None:
+        """Italian accented letters must be normalized to ASCII instead of stripped."""
+        res = self.run_manager(
+            "add",
+            "--title", "Attività più caffè",
+            "--description", "Test accenti",
+            "--source", "user-command",
+        )
+        self.assertEqual(res.returncode, 0, f"Add failed: {res.stderr}")
+        today_date = datetime.now().strftime("%Y%m%d")
+        self.assertIn(f"{today_date}-attivita-piu-caffe", res.stdout)
+
+    def test_corrupted_or_non_list_json_fails_closed(self) -> None:
+        """Corrupted or non-list todos.json must abort with non-zero exit."""
+        with open(self.db_path, "w", encoding="utf-8") as f:
+            f.write("{bad json")
+        res_bad = self.run_manager("query")
+        self.assertNotEqual(res_bad.returncode, 0)
+        self.assertIn("invalid JSON", res_bad.stderr)
+
+        with open(self.db_path, "w", encoding="utf-8") as f:
+            f.write('{"not": "a list"}')
+        res_obj = self.run_manager("query")
+        self.assertNotEqual(res_obj.returncode, 0)
+        self.assertIn("Expected a JSON array", res_obj.stderr)
+
+    def test_update_requires_at_least_one_field(self) -> None:
+        """Calling update without any field flags must fail with an error on stderr."""
+        res_add = self.run_manager(
+            "add",
+            "--title", "Check Update",
+            "--description", "Desc",
+            "--source", "user-command",
+        )
+        self.assertEqual(res_add.returncode, 0)
+        today_date = datetime.now().strftime("%Y%m%d")
+        res_upd = self.run_manager("update", "--slug", f"{today_date}-check-update")
+        self.assertNotEqual(res_upd.returncode, 0)
+        self.assertIn("At least one field", res_upd.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -207,6 +207,62 @@ class TestEventsManager(unittest.TestCase):
         self.assertEqual(query_data[1]["titolo"], "Middle Event")
         self.assertEqual(query_data[2]["titolo"], "Newest Event")
 
+    def test_corrupted_json_fails_closed(self) -> None:
+        """Corrupted events.json must abort with non-zero exit instead of wiping data."""
+        os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
+        with open(self.db_path, "w", encoding="utf-8") as f:
+            f.write("{corrupted json")
+
+        res = self.run_manager(
+            "add",
+            "--title", "Safe Event",
+            "--start-date", "2026-10-01",
+            "--end-date", "2026-10-02",
+            "--url", "https://example.com/safe",
+            "--location", "Here",
+            "--description", "Desc",
+        )
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("invalid JSON", res.stderr)
+        with open(self.db_path, "r", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "{corrupted json")
+
+    def test_archive_deduplicates_existing_archive_entries(self) -> None:
+        """Archiving an event whose slug/URL is already in archive must succeed cleanly."""
+        archive_path = os.path.join(os.path.dirname(self.db_path), "events_archive.json")
+        os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
+        existing_archived = [
+            {
+                "slug": "20250101-past-event",
+                "titolo": "Past Event",
+                "data_inizio": "2025-01-01",
+                "data_fine": "2025-01-02",
+                "luogo": "Here",
+                "fonte_url": "http://past",
+                "descrizione": "Desc",
+            }
+        ]
+        with open(archive_path, "w", encoding="utf-8") as f:
+            json.dump(existing_archived, f)
+
+        self.run_manager(
+            "add",
+            "--title", "Past Event",
+            "--start-date", "2025-01-01",
+            "--end-date", "2025-01-02",
+            "--url", "http://past",
+            "--location", "Here",
+            "--description", "Desc",
+        )
+        res_archive = self.run_manager("archive", "--before-date", "2026-01-01")
+        self.assertEqual(res_archive.returncode, 0, f"Archive failed: {res_archive.stderr}")
+        with open(archive_path, "r", encoding="utf-8") as f:
+            archived = _parse_json_list(f.read())
+            self.assertEqual(len(archived), 1)
+        with open(self.db_path, "r", encoding="utf-8") as f:
+            active = _parse_json_list(f.read())
+            self.assertEqual(len(active), 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

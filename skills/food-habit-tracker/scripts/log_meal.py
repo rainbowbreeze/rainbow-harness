@@ -135,8 +135,8 @@ def log_meal(
 ) -> MealLogResult:
     """Appends a meal entry to ${BRAIN_FOODTRACKER_PATH}/YYYY-Www.md and returns metadata."""
     tracker_env = os.environ.get("BRAIN_FOODTRACKER_PATH")
-    if not tracker_env or not tracker_env.strip():
-        raise ValueError("BRAIN_FOODTRACKER_PATH environment variable is not set.")
+    if not tracker_env or not tracker_env.strip() or "${" in tracker_env:
+        raise ValueError("BRAIN_FOODTRACKER_PATH environment variable is not set or unexpanded.")
 
     clean_summary, clean_items = _normalize_items(summary, items)
     dt, source = _resolve_datetime(override_date, image_path, tz_name)

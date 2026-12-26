@@ -685,11 +685,11 @@ def cmd_archive(args: ProjectArgs) -> None:
         die(f"Active project '{slug}' not found at {src_dir}.")
     if dst_dir.exists():
         die(f"Archive destination '{dst_dir}' already exists.")
+    if not (src_dir / "README.md").is_file():
+        die(f"Cannot archive '{slug}': README.md was not found in {src_dir}.")
 
     shutil.move(str(src_dir), str(dst_dir))
     readme_path = dst_dir / "README.md"
-    if not readme_path.is_file():
-        die(f"Moved folder to {dst_dir}, but README.md was not found.")
 
     update_frontmatter_field(readme_path, "project_status", "archived", quoted=False)
     append_log_entry(readme_path, args.log)
@@ -744,11 +744,11 @@ def cmd_reactivate(args: ProjectArgs) -> None:
         die(f"Archived project '{slug}' not found at {src_dir}.")
     if dst_dir.exists():
         die(f"Active destination '{dst_dir}' already exists.")
+    if not (src_dir / "README.md").is_file():
+        die(f"Cannot reactivate '{slug}': README.md was not found in {src_dir}.")
 
     shutil.move(str(src_dir), str(dst_dir))
     readme_path = dst_dir / "README.md"
-    if not readme_path.is_file():
-        die(f"Moved folder to {dst_dir}, but README.md was not found.")
 
     update_frontmatter_field(readme_path, "project_status", "active", quoted=False)
     append_log_entry(readme_path, args.log)
@@ -1046,22 +1046,25 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv, namespace=ProjectArgs())
-    if args.command == "init":
-        cmd_init(args)
-    elif args.command == "list":
-        cmd_list(args)
-    elif args.command == "create":
-        cmd_create(args)
-    elif args.command == "archive":
-        cmd_archive(args)
-    elif args.command == "reactivate":
-        cmd_reactivate(args)
-    elif args.command == "log":
-        cmd_log(args)
-    elif args.command == "save-resource":
-        cmd_save_resource(args)
-    elif args.command == "save-meeting":
-        cmd_save_meeting(args)
+    try:
+        if args.command == "init":
+            cmd_init(args)
+        elif args.command == "list":
+            cmd_list(args)
+        elif args.command == "create":
+            cmd_create(args)
+        elif args.command == "archive":
+            cmd_archive(args)
+        elif args.command == "reactivate":
+            cmd_reactivate(args)
+        elif args.command == "log":
+            cmd_log(args)
+        elif args.command == "save-resource":
+            cmd_save_resource(args)
+        elif args.command == "save-meeting":
+            cmd_save_meeting(args)
+    except (OSError, UnicodeDecodeError) as exc:
+        die(f"File system or encoding error: {exc}")
 
 
 if __name__ == "__main__":

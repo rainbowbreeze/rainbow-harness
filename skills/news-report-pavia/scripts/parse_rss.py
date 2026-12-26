@@ -1,70 +1,74 @@
 #!/usr/bin/env python3
-"""
-RSS Feed Parser for Pavia News
-==============================
-This script reads the news sources from the assets/news-sources.json file,
-fetches their RSS feeds, and extracts articles published within the last 24 hours.
+"""RSS Feed Parser for Pavia News.
 
-It uses only Python standard libraries to avoid external dependencies.
+Reads news sources from `assets/news-sources.json` (or a custom `--sources`
+path), fetches their RSS feeds, and extracts articles published within the
+requested lookback window (default: 24 hours). Uses only the Python standard
+library.
 """
 
 from __future__ import annotations
 
+import argparse
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import json
-import os
+from pathlib import Path
 import sys
-from typing import TypedDict
+from typing import Final, TypedDict
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
 
+DEFAULT_HOURS: Final[int] = 24
+DEFAULT_TIMEOUT_SECONDS: Final[int] = 10
+
+
 class ArticleItem(TypedDict):
+    """Normalized RSS article metadata."""
+
     title: str
     link: str
     published: str
     description: str
 
 
-def parse_rss(url: str) -> list[ArticleItem]:
-    """
-    Fetches and parses an RSS feed from the given URL.
+class ParseRssArgs(argparse.Namespace):
+    """Typed CLI arguments parsed by argparse."""
 
-    Args:
-        url: The URL of the RSS feed.
+    sources: str
+    hours: int
+    timeout: int
 
-    Returns:
-        A list of article dictionaries published in the last 24 hours.
-    """
+
+def parse_rss(url: str, hours: int = DEFAULT_HOURS, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> list[ArticleItem]:
+    """Fetch and parse an RSS feed, returning articles within the last `hours`."""
     try:
-        # Create a request with a User-Agent to prevent 403 Forbidden errors
+        # Use a browser-like User-Agent to avoid 403 Forbidden responses.
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
 
-        # Fetch the RSS feed with a 10-second timeout
         try:
-            with urllib.request.urlopen(req, timeout=10) as response:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
                 content: bytes = response.read()
         except urllib.error.URLError as url_err:
-            print(f"URL Error when fetching {url}: {url_err}", file=sys.stderr)
+            print(f"Warning: URL error when fetching {url}: {url_err}", file=sys.stderr)
             return []
-        except Exception as fetch_err:
-            print(f"Network error when fetching {url}: {fetch_err}", file=sys.stderr)
+        except (TimeoutError, OSError) as fetch_err:
+            print(f"Warning: Network error when fetching {url}: {fetch_err}", file=sys.stderr)
             return []
 
-        # Parse the XML content
         try:
             root = ET.fromstring(content)
         except ET.ParseError as parse_err:
-            print(f"XML Parsing Error for {url}: {parse_err}", file=sys.stderr)
+            print(f"Warning: XML parsing error for {url}: {parse_err}", file=sys.stderr)
             return []
 
         items: list[ArticleItem] = []
         now = datetime.now(timezone.utc)
-        twenty_four_hours_ago = now - timedelta(hours=24)
+        cutoff = now - timedelta(hours=hours)
 
-        # Iterate through all <item> tags in the RSS feed
         for item in root.findall(".//item"):
             try:
                 title_el = item.find("title")
@@ -72,7 +76,7 @@ def parse_rss(url: str) -> list[ArticleItem]:
                 pubdate_el = item.find("pubDate")
                 desc_el = item.find("description")
 
-                # Skip items that are missing essential fields
+                # Skip entries missing essential RSS fields.
                 if title_el is None or link_el is None or pubdate_el is None:
                     continue
 
@@ -83,20 +87,20 @@ def parse_rss(url: str) -> list[ArticleItem]:
                     continue
                 desc = desc_el.text if desc_el is not None and desc_el.text is not None else ""
 
-                # Attempt to parse the publication date
                 try:
                     pubdate = parsedate_to_datetime(pubdate_str)
-                    # Normalize to UTC time
                     if pubdate.tzinfo is None:
                         pubdate = pubdate.replace(tzinfo=timezone.utc)
                     else:
                         pubdate = pubdate.astimezone(timezone.utc)
-                except Exception as date_err:
-                    print(f"Date parsing error for item '{title}': {date_err}", file=sys.stderr)
+                except (TypeError, ValueError) as date_err:
+                    print(
+                        f"Warning: Date parsing error for item '{title}': {date_err}",
+                        file=sys.stderr,
+                    )
                     continue
 
-                # Only include items from the last 24 hours
-                if pubdate >= twenty_four_hours_ago:
+                if pubdate >= cutoff:
                     items.append(
                         {
                             "title": title,
@@ -106,73 +110,97 @@ def parse_rss(url: str) -> list[ArticleItem]:
                         }
                     )
             except Exception as item_err:
-                # Handle any unexpected error while parsing a single item
-                print(f"Unexpected error processing an item from {url}: {item_err}", file=sys.stderr)
+                print(
+                    f"Warning: Unexpected error processing an item from {url}: {item_err}",
+                    file=sys.stderr,
+                )
                 continue
 
         return items
 
-    except Exception as e:
-        # Catch-all for any unforeseen errors in the parse_rss function
-        print(f"Critical error in parse_rss for {url}: {e}", file=sys.stderr)
+    except Exception as exc:
+        print(f"Warning: Critical error in parse_rss for {url}: {exc}", file=sys.stderr)
         return []
 
 
-def main() -> None:
-    """
-    Main execution flow. Reads sources, fetches RSS, and outputs JSON.
-    """
+def build_parser() -> argparse.ArgumentParser:
+    """Build the CLI argument parser with explicit named flags."""
+    default_sources = str(
+        Path(__file__).resolve().parent.parent / "assets" / "news-sources.json"
+    )
+    parser = argparse.ArgumentParser(
+        description="Fetch and filter recent RSS news items for Pavia."
+    )
+    parser.add_argument(
+        "--sources",
+        default=default_sources,
+        help=f"Path to the news sources JSON file (default: {default_sources}).",
+    )
+    parser.add_argument(
+        "--hours",
+        type=int,
+        default=DEFAULT_HOURS,
+        help=f"Lookback window in hours (default: {DEFAULT_HOURS}).",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=DEFAULT_TIMEOUT_SECONDS,
+        help=f"HTTP timeout per RSS feed in seconds (default: {DEFAULT_TIMEOUT_SECONDS}).",
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point returning an explicit shell exit status."""
+    parser = build_parser()
+    args = parser.parse_args(argv, namespace=ParseRssArgs())
+
+    if args.hours <= 0:
+        print("Error: --hours must be a positive integer.", file=sys.stderr)
+        return 1
+    if args.timeout <= 0:
+        print("Error: --timeout must be a positive integer.", file=sys.stderr)
+        return 1
+
+    sources_path = Path(args.sources)
+    if not sources_path.is_file():
+        print(f"Error: Sources file not found at '{sources_path}'.", file=sys.stderr)
+        return 1
+
     try:
-        # Determine the absolute path to the assets file relative to this script
-        script_dir = os.path.dirname(os.path.abspath(__file__))
-        assets_path = os.path.join(script_dir, "..", "assets", "news-sources.json")
+        raw_text = sources_path.read_text(encoding="utf-8")
+    except OSError as io_err:
+        print(f"Error: Unable to read '{sources_path}': {io_err}", file=sys.stderr)
+        return 1
 
-        # Ensure the sources file exists
-        if not os.path.exists(assets_path):
-            error_msg = {"error": f"Sources file not found at {assets_path}"}
-            print(json.dumps(error_msg))
-            sys.exit(1)
+    try:
+        raw_sources: object = json.loads(raw_text)
+    except json.JSONDecodeError as json_err:
+        print(f"Error: Invalid JSON in '{sources_path}': {json_err}", file=sys.stderr)
+        return 1
 
-        # Load the JSON file safely
-        try:
-            with open(assets_path, "r", encoding="utf-8") as f:
-                raw_sources: object = json.load(f)
-        except json.JSONDecodeError as json_err:
-            print(json.dumps({"error": f"Invalid JSON in {assets_path}: {json_err}"}))
-            sys.exit(1)
-        except Exception as io_err:
-            print(json.dumps({"error": f"Error reading {assets_path}: {io_err}"}))
-            sys.exit(1)
+    if not isinstance(raw_sources, list):
+        print(
+            f"Error: Expected a JSON list in '{sources_path}', got {type(raw_sources).__name__}.",
+            file=sys.stderr,
+        )
+        return 1
 
-        if not isinstance(raw_sources, list):
-            print(json.dumps({"error": f"Expected a JSON list in {assets_path}"}))
-            sys.exit(1)
+    all_news: dict[str, list[ArticleItem]] = {}
+    for entry in raw_sources:
+        if not isinstance(entry, dict):
+            continue
+        source_dict: dict[str, object] = {str(k): v for k, v in entry.items()}
+        rss_url = source_dict.get("rss")
+        if isinstance(rss_url, str) and rss_url:
+            raw_name = source_dict.get("name")
+            name = raw_name if isinstance(raw_name, str) and raw_name else "Unknown Source"
+            all_news[name] = parse_rss(rss_url, hours=args.hours, timeout=args.timeout)
 
-        all_news: dict[str, list[ArticleItem]] = {}
-
-        # Iterate over each source and parse if an RSS feed is provided
-        for source in raw_sources:
-            if not isinstance(source, dict):
-                continue
-            try:
-                rss_url = source.get("rss")
-                if isinstance(rss_url, str) and rss_url:
-                    raw_name = source.get("name")
-                    name = raw_name if isinstance(raw_name, str) and raw_name else "Unknown Source"
-                    # Parse the RSS feed and store the results
-                    all_news[name] = parse_rss(rss_url)
-            except Exception as source_err:
-                print(f"Error processing source '{source.get('name')}': {source_err}", file=sys.stderr)
-                continue
-
-        # Output the aggregated news as a formatted JSON string to stdout
-        print(json.dumps(all_news, indent=2, ensure_ascii=False))
-
-    except Exception as main_err:
-        # Ultimate catch-all for the main execution block
-        print(json.dumps({"error": f"Critical error in main script execution: {main_err}"}))
-        sys.exit(1)
+    print(json.dumps(all_news, indent=2, ensure_ascii=False))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -1,13 +1,13 @@
 ---
 name: health-records
-description: "Management of the health record for family members: clinical picture, medical history, reports, medication reconciliation, and follow-ups."
-version: 1.3.0
+description: "Manage family health records: clinical picture, medical history, reports, medications, and follow-ups. Use this skill when the user shares medical reports, symptoms, therapies, or asks to review or update a family member's health dossier."
+version: 1.4.0
 author: Rainbowbreeze
 license: MIT
 metadata:
   hermes:
-    tags: [health, medical, tracker, reports, symptoms, medications]
-    category: health
+    tags: [health, medical, tracker, reports, symptoms, medications, rainbowskills]
+    category: rainbowskills
 required_environment_variables:
   - name: BRAIN_HEALTHRECORDS_PATH
     prompt: Where can I store the medical health records of your family?
@@ -21,19 +21,24 @@ required_environment_variables:
 > [!IMPORTANT]
 > **Preserve Input & Document Language:**
 > Despite this `SKILL.md` file being written in English for system compatibility, **the content must be managed in the language of the user's input or the uploaded document**.
-> Specifically, if a document or report is in Italian, **all notes, headings, table summaries, and modifications to the files inside the `${BRAIN_HEALTHRECORDS_PATH}` folder must be written in Italian** (e.g., *Quadro Clinico*, *Cronologia*, *Referto*, *Sintesi*, *Azione Richiesta*, *Scadenze e Promemoria*, *Farmaci Attivi*). Never force-translate Italian health reports or clinical notes into English when writing to disk.
+> Canonical filenames (`quadro_clinico.md`, `cronologia.md`, `referti/`) remain fixed for consistency, while **all notes, headings, table summaries, and updates inside `${BRAIN_HEALTHRECORDS_PATH}` must be written in the language of the input/document** (e.g., in Italian: *Quadro Clinico*, *Cronologia*, *Referto*, *Sintesi*, *Azione Richiesta*, *Scadenze e Promemoria*, *Farmaci Attivi*). Never force-translate Italian health reports or clinical notes into English when writing to disk.
 
-## When to activate this skill
+## When to use
 Use this skill when the user provides medical information, lab reports (*referti di analisi*), photographic reports (*referti fotografici*), symptoms (*sintomi*), therapies/medications (*terapie*), follow-up schedules, or general health status updates (*salute*) for themselves or any family member.
 
 ---
 
-## 1. Family Member Alias & Relationship Resolution
-Before modifying any files, explicitly verify **which family member** the input pertains to:
+## 1. Environment Check, Bootstrapping & Family Member Resolution
+Before reading or modifying any files:
+- **Verify `${BRAIN_HEALTHRECORDS_PATH}`**: If the environment variable is unset or empty, stop immediately and ask the user to configure it before continuing.
 - **Canonical Folder Naming:** Every family member has a folder in lowercase hyphen-separated format: `${BRAIN_HEALTHRECORDS_PATH}/<first-last-name>/` (e.g., `mario-rossi`).
 - **Alias & Relationship Mapping:**
-  - If the user refers to pronouns or relationships (e.g., *"my wife"*, *"my son Sofia"*, *"my lab results"*), map the entity to their canonical `<first-last-name>` directory.
+  - If the user refers to pronouns or relationships (e.g., *"my wife"*, *"my daughter Sofia"*, *"my lab results"*), map the entity to their canonical `<first-last-name>` directory.
   - **Ambiguity Rule:** If the subject is ambiguous or omitted (e.g., *"Add this blood pressure reading: 130/80"* when multiple family profiles exist), **ask the user for confirmation** before inserting or overwriting clinical data.
+  - **New Profile Initialization:** If the resolved family member's folder does not exist yet, confirm the canonical `<first-last-name>` folder name with the user, then create `<first-last-name>/`, `referti/`, an empty `cronologia.md`, and an initial `quadro_clinico.md`.
+
+### Read-Only / Query Requests
+- If the user asks to review, summarize, or look up medical history, active medications, lab trends, or pending follow-ups without submitting new data, read `${BRAIN_HEALTHRECORDS_PATH}/<first-last-name>/quadro_clinico.md`, `cronologia.md`, and relevant `referti/*.summary.md` files, and answer clearly in the user's language without modifying any files.
 
 ---
 
@@ -62,17 +67,13 @@ ${BRAIN_HEALTHRECORDS_PATH}/<first-last-name>/
 
 ## 4. Operative Procedure
 
-> [!IMPORTANT]
-> **Language & Localization Rule:**
-> Although this skill specification (`SKILL.md`) is written in English for system consistency, **all dossier files, notes, summaries, and updates inside `${BRAIN_HEALTHRECORDS_PATH}` must be managed in the language of the input document or user conversation**.
-> For example, if a report is in Italian or the user speaks Italian, all content written to `quadro_clinico.md`, `cronologia.md`, and `referti/*.summary.md`—including headings, notes, lab summaries, and follow-up reminders—**must be written in Italian** (e.g., *Sintesi*, *Referto*, *Azione Richiesta*, *Scadenze e Promemoria*, *Farmaci Attivi*, *Farmaci Sospesi*). Never force-translate Italian health records or lab summaries into English.
-
 When processing a health update or uploaded document, execute the following steps sequentially:
 
 ### Step 1: Saving Reports & Companion Summaries (`referti/`)
 - **Save Raw Asset:** If a document or image is uploaded, save it physically inside `referti/`.
 - **Strict Naming Convention:** `YYYYMMDD-reportname.ext` (e.g., `20260715-emocromo.pdf`).
   - *Timestamp Rule:* `YYYYMMDD` **must** be the actual date the exam, test, or event occurred (read from the report text or EXIF metadata), NOT the date of file upload.
+  - *OCR / EXIF Fallback:* Messaging platforms often strip EXIF metadata and scanned images may be partially illegible. If the exam date cannot be determined or key lab values cannot be read reliably via vision/OCR, **never guess or invent values** — ask the user to confirm the exam date or missing readings before writing the `.summary.md` and `cronologia.md` entries.
   - *Collision Rule:* If multiple reports of the same type occur on the exact same day, append an index to the filename (e.g., `YYYYMMDD-reportname-2.ext`).
 - **Generate Companion Structured Summary (`.summary.md`):**
   - Whenever a lab report or medical document is ingested, create a companion Markdown file in `referti/` named `YYYYMMDD-reportname.summary.md`.
@@ -92,10 +93,11 @@ When processing a health update or uploaded document, execute the following step
 
 ### Step 2: Updating Chronology (`cronologia.md`) with Anchor IDs
 - Insert a new entry at the **very top** of `cronologia.md` so the diary remains in **reverse chronological order**.
-- **Mandatory Anchor ID:** Include an explicit HTML/Markdown anchor (`{#YYYYMMDD-event-id}`) in the heading so self-reported symptoms or home vitals without a physical PDF can be linked directly from `quadro_clinico.md`.
+- **Mandatory Anchor ID:** Place a standard GFM/Obsidian-compatible HTML anchor (`<a id="YYYYMMDD-event-id"></a>`) directly above the heading so self-reported symptoms or home vitals without a physical PDF can be linked directly from `quadro_clinico.md`.
 - **Format:**
   ```markdown
-  ### DD Month YYYY - [Event/Exam Title] {#YYYYMMDD-event-id}
+  <a id="YYYYMMDD-event-id"></a>
+  ### DD Month YYYY - [Event/Exam Title]
   - **Summary:** [Summary of results, symptoms, or home measurement]
   - **Report / Evidence:** [Relative link to `[Report Name](referti/YYYYMMDD-name.ext)` OR `Self-reported home measurement`]
   - **Action Required:** [Follow-up tests, dosage changes, or doctor referrals]

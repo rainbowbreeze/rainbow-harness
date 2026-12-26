@@ -77,10 +77,13 @@ When drafting the `SKILL.md` file instructions:
 - **External Resource & Dependency Fallbacks:** When a skill relies on external URLs or other skills, define explicit fallback and error-handling steps (e.g., searching the main domain and notifying the user if a URL 404s/changes, or halting with a clear error if a required companion skill is missing).
 
 ## 9. Domain Consistency & Grouping
-When creating or modifying multiple skills that belong to the same logical domain, they must adhere to the registered categories, shared variables, and assets below:
+When creating or modifying skills in this repository, they must adhere to the repository-wide category/tag convention and, when belonging to a specific logical domain, to the shared variables and assets below:
 
-### Registered Categories
-Skills could be assigned to one of these valid categories in their frontmatter:
+### Standard Category & Tag
+- Every skill in this repository MUST set `metadata.hermes.category` to **`rainbowskills`** and include **`rainbowskills`** in `metadata.hermes.tags`.
+
+### Registered Logical Domains
+Skills belonging to a shared domain should also include their domain identifier in `metadata.hermes.tags` and follow these domain rules:
 - **`GAS`**: Skills managing the Gruppo Acquisto Solidale (e.g., `gas-process-updates`, `gas-send-daily-updates`).
 - **`yellowfamily`**: Skills managing the Yellow Family domain (e.g., `yellowfamily-agenda-tomorrow`, `yellowfamily-inbox-triage`).
 
