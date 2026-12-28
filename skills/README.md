@@ -20,7 +20,7 @@ Across all skills in this repository, the following design principles and conven
 * **[food-habit-tracker](./food-habit-tracker/)**: Use when the user shares a food photo, describes a meal in text or voice, or asks for a weekly food summary. Identifies dishes and ingredients and logs them in Italian to weekly files under `${BRAIN_FOODTRACKER_PATH}`.
 * **[gas-process-updates](./gas-process-updates/)**: Processes new GAS updates from GAS' mailing list, updates the BRAIN knowledge base, and generates a summary and daily bulletin.
 * **[gas-send-daily-updates](./gas-send-daily-updates/)**: Reads today's daily bulletin from the BRAIN and emails it to the GAS members.
-* **[health-records](./health-records/)**: Management of the health record for family members: clinical picture, medical history, reports, medication reconciliation, and follow-ups.
+* **[healthdossier-ingest](./healthdossier-ingest/)**: Dedicated ingestion and maintenance skill for the `healthdossier` domain: manages multi-person family health dossiers.
 * **[manage-projects](./manage-projects/)**: Use this skill when the user asks to list active projects, create a new project, archive an existing project, append ideas, tasks, or updates to a project, or ingest a meeting transcription of a project to extract discussion summaries, attendees, key facts, decisions, and action items.
 * **[news-report-pavia](./news-report-pavia/)**: Generates a structured daily report in Italian about Pavia city and its province using specific sources.
 * **[newsletter-triage](./newsletter-triage/)**: Reads unread newsletter emails from the configured email inbox, extracts key takeaways for each discussed topic, and generates a concise triage summary with title, arrival date, and author/sender so the user can quickly decide what to read in full.
@@ -43,7 +43,7 @@ hermes skills tap add rainbowbreeze/rainbow-harness
 
 Install the specific skill:
 ```bash
-hermes skills install --category rainbowskills rainbowbreeze/rainbow-harness/health-records
+hermes skills install --category rainbowskills rainbowbreeze/rainbow-harness/healthdossier-ingest
 ```
 
 Update all the skills if the version of the locally installed skill is lower than the version of the skill in this repo:

@@ -85,6 +85,7 @@ When creating or modifying skills in this repository, they must adhere to the re
 ### Registered Logical Domains
 Skills belonging to a shared domain should also include their domain identifier in `metadata.hermes.tags` and follow these domain rules:
 - **`GAS`**: Skills managing the Gruppo Acquisto Solidale (e.g., `gas-process-updates`, `gas-send-daily-updates`).
+- **`healthdossier`**: Skills sharing the multi-person family health dossier BRAIN using the `healthdossier-*` naming prefix (e.g., `healthdossier-ingest` dedicated strictly to ingestion and dossier maintenance, `healthdossier-reminders` for proactive due-date checks, `healthdossier-analysis` for dynamic patient views and pre-visit briefs).
 - **`yellowfamily`**: Skills managing the Yellow Family domain (e.g., `yellowfamily-agenda-tomorrow`, `yellowfamily-inbox-triage`).
 
 ### Common Environment Variables
@@ -92,6 +93,8 @@ Skills within a specific group must tap into these registered environment variab
 - **`GAS`**:
   - `${BRAIN_ROOT_PATH}`: Root of the GAS BRAIN knowledge base.
   - `${AGENTMAIL_API_KEY}`: API key for the GAS mailbox (used by the AgentMail MCP server).
+- **`healthdossier`**:
+  - `${BRAIN_HEALTHRECORDS_PATH}`: Root of the multi-person family health dossier BRAIN (including shared schemas, family registry, report-type definitions, and per-person dossiers).
 - **`yellowfamily`**:
   - `${YELLOWFAMILY_CALENDAR_ID}`: Calendar ID for Yellow Family events.
 
@@ -103,6 +106,17 @@ Skills must reference the shared folders and conventions for their group instead
   - **Domain Conventions**:
     - Skill instructions (`SKILL.md`) are written in **English**, while all generated files, saved BRAIN data, bulletins, outgoing emails, and user-facing communications **must remain in Italian**.
     - All date calculations for bulletins and order deadlines must use the **`Europe/Rome` (CET/CEST)** timezone.
+- **`healthdossier`**:
+  - **BRAIN-First Shared Schema Architecture (under `${BRAIN_HEALTHRECORDS_PATH}/`)**:
+    - `${BRAIN_HEALTHRECORDS_PATH}/SCHEMA.md`: Self-describing schema contract (`schema_version: 1`) documenting directory layout, HTML section/table markers, column layouts, diary anchor IDs, and `ingest.jsonl` fields.
+    - `${BRAIN_HEALTHRECORDS_PATH}/persone.md`: Canonical family registry and alias mapping (`<!-- table:people -->`).
+    - `${BRAIN_HEALTHRECORDS_PATH}/tipi_referto/<type-slug>.md`: Canonical lazy-loaded report-type extraction schemas (seeded from starter templates on init and evolved organically inside the BRAIN so all `healthdossier-*` skills share the same definitions).
+    - `${BRAIN_HEALTHRECORDS_PATH}/<person-slug>/`: Per-person dossier containing `stato_attuale.md`, `pendenze.md`, `diario/YYYY.md`, `referti/`, and `ingest.jsonl`.
+  - **Multi-Skill Collaboration & Ownership Rules**:
+    - **`healthdossier-ingest`** is the primary **ingestion and maintenance skill** responsible for bootstrapping `${BRAIN_HEALTHRECORDS_PATH}/`, registering people, ingesting notes/reports, updating pending follow-ups, and reconciling `stato_attuale.md`.
+    - **Building additional `healthdossier-*` skills:** New skills in this domain (e.g., `healthdossier-reminders` as a `[SILENT]` cron skill checking upcoming/overdue items in `pendenze.md`, or `healthdossier-analysis` for dynamic patient views and pre-visit briefs) MUST use the `healthdossier-*` slug prefix, include `healthdossier` and `rainbowskills` in `metadata.hermes.tags`, declare `${BRAIN_HEALTHRECORDS_PATH}` in `required_environment_variables`, and read the BRAIN files directly according to `SCHEMA.md` instead of importing private scripts from another installed skill.
+    - **Read-Only First & Write Invariants:** Companion skills should prefer read-only access to `${BRAIN_HEALTHRECORDS_PATH}/`. Any `healthdossier-*` skill that writes data MUST uphold the domain invariants: strict person disambiguation, strictly append-only `diario/YYYY.md` and `ingest.jsonl`, 100% source traceability for clinical facts/therapies/pendings, and explicit human confirmation before modifying `stato_attuale.md`.
+    - **Language & Schema Governance:** Skill instructions (`SKILL.md`) and CLI flags are written in **English**, while all BRAIN contents and user-facing replies preserve the **language of the user's input or document** (defaulting to Italian). Whenever the shared BRAIN layout or markers change in a breaking way, increment `schema_version` in `SCHEMA.md` and align all dependent `healthdossier-*` skills.
 
 ## 10. How to Add New Rules in the Future
 To add new rules that apply globally to all skills in this folder, simply edit this `AGENTS.md` file and append the new rule in the most appropriate section.
