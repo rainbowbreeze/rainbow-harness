@@ -60,7 +60,7 @@ commands = [
   "config set model_aliases.neon.provider vertex",
   # "config set model_aliases.hydrogen.model google/gemini-4-hydrogen",
   # "config set model_aliases.hydrogen.provider vertex",
-  "config set model_aliases.helium.model google/gemini-4-helium",
+  "config set model_aliases.helium.model google/gemini-helium",
   "config set model_aliases.helium.provider vertex",
 
   # Retention of chats
@@ -110,7 +110,7 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data/profiles/librarian",
-  "config set model.default google/gemini-4-helium",
+  "config set model.default google/gemini-helium",
   "config set model.provider vertex",
 ]
 
@@ -127,7 +127,7 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data",
-  "config set model.default google/gemini-4-helium",
+  "config set model.default google/gemini-helium",
   "config set model.provider vertex",
   # Install necessary packages for STT and TTS
   "pm install --extra stt-whisper",
@@ -150,7 +150,7 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data",
-  "config set model.default google/gemini-4-helium",
+  "config set model.default google/gemini-helium",
   "config set model.provider vertex",
   # No reasoning, tool progress and mid turn considerations shown
   "config set display.show_reasoning false",
@@ -204,7 +204,7 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data/profiles/chronicler",
-  "config set model.default google/gemini-4-helium",
+  "config set model.default google/gemini-helium",
   "config set model.provider vertex",
 ]
 
@@ -222,7 +222,7 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data/profiles/lannister",
-  "config set model.default google/gemini-4-helium",
+  "config set model.default google/gemini-helium",
   "config set model.provider vertex",
 ]
 
@@ -241,7 +241,7 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data/profiles/librarian",
-  "config set model.default google/gemini-4-helium",
+  "config set model.default google/gemini-helium",
   "config set model.provider vertex",
 ]
 
@@ -256,7 +256,7 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data",
-  "config set model.default google/gemini-4-helium",
+  "config set model.default google/gemini-helium",
   "config set model.provider vertex",
   # Install necessary packages for STT and TTS
   "pm install --extra stt-whisper",
@@ -279,7 +279,7 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data/profiles/prof-socrates",
-  "config set model.default google/gemini-4-helium",
+  "config set model.default google/gemini-helium",
   "config set model.provider vertex",
 ]
 
@@ -300,7 +300,7 @@ patches = [
 ]
 commands = [
   "config set terminal.cwd /opt/data",
-  "config set model.default google/gemini-4-helium",
+  "config set model.default google/gemini-helium",
   "config set model.provider vertex",
   # No reasoning display in Telegram
   "config set display.platforms.telegram.show_reasoning false",
