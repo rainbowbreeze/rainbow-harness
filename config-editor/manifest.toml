@@ -206,6 +206,24 @@ commands = [
   "config set model.provider vertex",
 ]
 
+[targets."samantha/lannister"]
+patches = [
+  "patch-agents-lannister.md",
+  "patch-agents-brain_mainfolder.md",
+  "patch-agents-instructionsinenglish.md",
+  "patch-env-google_vertex_credentials-samantha.md",
+  "patch-env-discord.md",
+  "patch-env-brain_mainfolder.md",
+  "patch-env-brain_personalfinancekb.md",
+  "patch-soul-lannister.md",
+  "patch-soul-measuretwice.md",
+]
+commands = [
+  "config set terminal.cwd /opt/data/profiles/lannister",
+  "config set model.default google/gemini-4-hydrogen",
+  "config set model.provider vertex",
+]
+
 [targets."samantha/librarian"]
 patches = [
   "patch-agents-librarian.md",
