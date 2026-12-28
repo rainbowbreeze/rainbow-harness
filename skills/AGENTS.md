@@ -86,6 +86,7 @@ When creating or modifying skills in this repository, they must adhere to the re
 Skills belonging to a shared domain should also include their domain identifier in `metadata.hermes.tags` and follow these domain rules:
 - **`GAS`**: Skills managing the Gruppo Acquisto Solidale (e.g., `gas-process-updates`, `gas-send-daily-updates`).
 - **`healthdossier`**: Skills sharing the multi-person family health dossier BRAIN using the `healthdossier-*` naming prefix (e.g., `healthdossier-ingest` dedicated strictly to ingestion and dossier maintenance, `healthdossier-status` for read-only patient status and queries, and future skills like `healthdossier-reminders` for proactive due-date checks).
+- **`personalfinance`**: Skills managing the personal finance knowledge base and podcast Q&A domain (e.g., `personalfinance-kb`).
 - **`yellowfamily`**: Skills managing the Yellow Family domain (e.g., `yellowfamily-agenda-tomorrow`, `yellowfamily-inbox-triage`).
 
 ### Common Environment Variables
@@ -95,6 +96,8 @@ Skills within a specific group must tap into these registered environment variab
   - `${AGENTMAIL_API_KEY}`: API key for the GAS mailbox (used by the AgentMail MCP server).
 - **`healthdossier`**:
   - `${BRAIN_HEALTHRECORDS_PATH}`: Root of the multi-person family health dossier BRAIN (including shared schemas, family registry, report-type definitions, and per-person dossiers).
+- **`personalfinance`**:
+  - `${BRAIN_PERSONALFINANCEKB_PATH}`: Root of the personal finance BRAIN (SQLite RAG database `finanza.db`, immutable podcast transcripts under `raw/<podcast-slug>/`, `SCHEMA.md`, and future LLM Wiki).
 - **`yellowfamily`**:
   - `${YELLOWFAMILY_CALENDAR_ID}`: Calendar ID for Yellow Family events.
 
@@ -117,6 +120,18 @@ Skills must reference the shared folders and conventions for their group instead
     - **Building additional `healthdossier-*` skills:** Companion skills in this domain (such as `healthdossier-status` for read-only patient status and queries) MUST use the `healthdossier-*` slug prefix, include `healthdossier` and `rainbowskills` in `metadata.hermes.tags`, declare `${BRAIN_HEALTHRECORDS_PATH}` in `required_environment_variables`, and read the BRAIN files directly according to `SCHEMA.md` instead of importing private scripts from another installed skill.
     - **Read-Only First & Write Invariants:** Companion skills should prefer read-only access to `${BRAIN_HEALTHRECORDS_PATH}/`. Any `healthdossier-*` skill that writes data MUST uphold the domain invariants: strict person disambiguation, strictly append-only `diario/YYYY.md` and `ingest.jsonl`, 100% source traceability for clinical facts/therapies/pendings, and explicit human confirmation before modifying `stato_attuale.md`.
     - **Language & Schema Governance:** Skill instructions (`SKILL.md`) and CLI flags are written in **English**, while all BRAIN contents and user-facing replies preserve the **language of the user's input or document** (defaulting to Italian). Whenever the shared BRAIN layout or markers change in a breaking way, increment `schema_version` in `SCHEMA.md` and align all dependent `healthdossier-*` skills.
+- **`personalfinance`**:
+  - **Shared BRAIN Layout (under `${BRAIN_PERSONALFINANCEKB_PATH}/`)**:
+    - `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md`: Self-describing contract for the collection (active embedding model, chunking settings, transcript formats, and future LLM Wiki conventions).
+    - `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db`: SQLite RAG database managed by the domain-agnostic MCP server (`mcp-servers/kb-embeddings`, exposed in Hermes as `kb-finanza`).
+    - `${BRAIN_PERSONALFINANCEKB_PATH}/raw/<podcast-slug>/`: Immutable original `.txt` episode transcripts.
+  - **Embedding & Runtime Conventions**:
+    - Default embedding model for this collection: **`intfloat/multilingual-e5-base`** (tracked at runtime in `meta.active_embedding_model` inside `finanza.db` and documented in `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md`).
+    - Local ONNX model cache MUST reuse Hermes's cache directory (`${HERMES_HOME}/cache/fastembed`), without creating an external cache directory.
+    - The generic MCP server code lives outside `skills/` in sibling directory `mcp-servers/kb-embeddings` and is installed on the Hermes host under `${HERMES_HOME}/mcp-servers/kb-embeddings`.
+  - **Language & Epistemic Boundary**:
+    - Skill instructions (`SKILL.md`) and CLI flags are written in **English**, while user-facing answers default to **Italian** (matching the podcast corpus).
+    - Answers MUST strictly maintain a **two-level epistemic boundary**: Section 1 exclusively from the podcast corpus with `[Fonte | Titolo Episodio | YYYY-MM-DD]` citations; Section 2 clearly labeled as general model knowledge (only when useful or requested).
 
 ## 10. How to Add New Rules in the Future
 To add new rules that apply globally to all skills in this folder, simply edit this `AGENTS.md` file and append the new rule in the most appropriate section.

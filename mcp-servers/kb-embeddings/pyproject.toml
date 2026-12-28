@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling>=1.24.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kb-embeddings"
+version = "0.1.0"
+description = "Domain-agnostic local hybrid RAG (SQLite FTS5 + NumPy embeddings) exposed as a stdio MCP server."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "Rainbowbreeze" }
+]
+dependencies = [
+    "fastembed>=0.4.0",
+    "mcp>=1.2.0",
+    "numpy>=1.26.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=1.10.0",
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+kb-embeddings = "kb_embeddings.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kb_embeddings"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
