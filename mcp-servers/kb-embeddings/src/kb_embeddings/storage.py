@@ -104,6 +104,11 @@ class KnowledgeBaseStorage:
 
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path.expanduser()
+        if self._db_path.exists() and self._db_path.is_dir():
+            raise ValueError(
+                f"--db must point to a SQLite file (e.g. '{self._db_path / 'finanza.db'}'), "
+                f"not an existing directory: '{self._db_path}'."
+            )
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(self._db_path), timeout=30.0)
         self._conn.row_factory = sqlite3.Row
