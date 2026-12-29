@@ -123,7 +123,7 @@ Skills must reference the shared folders and conventions for their group instead
 - **`personalfinance`**:
   - **Shared BRAIN Layout (under `${BRAIN_PERSONALFINANCEKB_PATH}/`)**:
     - `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md`: Self-describing contract for the collection (active embedding model, chunking settings, transcript formats, and LLM Wiki taxonomy/conventions).
-    - `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db`: SQLite RAG database managed by the domain-agnostic MCP server (`mcp-servers/kb-embeddings`, exposed in Hermes as `kb-finanza`).
+    - `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db`: SQLite RAG database managed by the domain-agnostic MCP server (`mcp-servers/kb-embeddings`, exposed in Hermes as `kb-personalfinance`).
     - `${BRAIN_PERSONALFINANCEKB_PATH}/raw/<podcast-slug>/`: Immutable original `.txt` episode transcripts (unmodified, including ads/promos).
     - `${BRAIN_PERSONALFINANCEKB_PATH}/transcripts/<podcast-slug>/`: Ad-cleaned `.txt` transcripts mirroring `raw/<podcast-slug>/`, indexed into `finanza.db`.
     - `${BRAIN_PERSONALFINANCEKB_PATH}/index.md`, `log.md`, `episodes/`, `sources/`, `concepts/`, `comparisons/`: Phase 2 LLM Wiki synthesis layer (maintained by `personalfinance-ingest` and read by `personalfinance-kb`).

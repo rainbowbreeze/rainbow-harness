@@ -1,7 +1,7 @@
 """Deterministic stdlib-only bookkeeping helper for the Personal Finance LLM Wiki.
 
 Completely database-agnostic: never opens SQLite directly (the RAG database is
-owned exclusively by the `kb-finanza` MCP server). Operates purely on the
+owned exclusively by the `kb-personalfinance` MCP server). Operates purely on the
 filesystem layout under `${BRAIN_PERSONALFINANCEKB_PATH}`:
 - `init`: create Wiki folders, `index.md`, `log.md`, and `SCHEMA.md` (v2).
 - `pending-raw`: diff `raw/<source>/` against `transcripts/<source>/`.
@@ -338,20 +338,20 @@ def _default_schema_v2() -> str:
     return """---
 schema_version: 2
 domain: personalfinance
-collection: kb-finanza
+collection: kb-personalfinance
 mcp_server: kb-embeddings
 active_embedding_model: minishlab/potion-multilingual-128M
 default_language: it
 ---
 
-# Schema — Personal Finance Knowledge Base & LLM Wiki (`kb-finanza`)
+# Schema — Personal Finance Knowledge Base & LLM Wiki (`kb-personalfinance`)
 
 Contratto condiviso del BRAIN di finanza personale (`${BRAIN_PERSONALFINANCEKB_PATH}`).
-Il database SQLite RAG è gestito esclusivamente dal server MCP `kb-finanza` (configurato in `config.yaml`).
+Il database SQLite RAG è gestito esclusivamente dal server MCP `kb-personalfinance` (configurato in `config.yaml`).
 
 ## 1. Layout directory
 - `raw/<podcast-slug>/*.txt`: trascrizioni originali **100% immutabili** (incluse pubblicità/promo).
-- `transcripts/<podcast-slug>/*.txt`: trascrizioni **pulite** (senza pubblicità/promo), speculari a `raw/`, indicizzate nel RAG via MCP `kb-finanza`.
+- `transcripts/<podcast-slug>/*.txt`: trascrizioni **pulite** (senza pubblicità/promo), speculari a `raw/`, indicizzate nel RAG via MCP `kb-personalfinance`.
 - `index.md`: indice snello delle pagine di sintesi (`sources/`, `concepts/`, `comparisons/`) + riepilogo episodi per fonte.
 - `episodes/INDEX.md`: catalogo completo delle schede episodio raggruppate per podcast.
 - `log.md`: registro cronologico append-only delle operazioni (ruotare in `log-YYYY.md` oltre 500 voci).

@@ -7,7 +7,7 @@ All MCP servers in this directory are designed to run locally alongside **Hermes
 - **Core Isolation:** Never modify Hermes Agent core files or install third-party packages into `/opt/hermes/.venv`. Each MCP server MUST run inside its own isolated virtual environment (`${HERMES_HOME}/mcp-servers/<server-name>/.venv`) managed via `uv`.
 - **Direct Executable Invocation:** In `config.yaml`, always point `command:` directly to the installed entrypoint inside the server's `.venv` (e.g., `${HERMES_HOME}/mcp-servers/<server-name>/.venv/bin/<server-name>`), rather than invoking `uv run` on every startup. This guarantees fast startup, offline reliability, and zero stray output.
 - **Stdio Protocol Hygiene:** MCP servers communicating over `stdio` MUST reserve `stdout` strictly for JSON-RPC frames. All startup banners, progress logs, warnings, and errors MUST be written exclusively to `stderr`.
-- **Domain-Agnostic Engines, Isolated Instances:** Keep reusable MCP server code completely agnostic to any single domain. Isolate data per project/domain by registering separate MCP server instances in `config.yaml` pointing to separate databases or storage roots (e.g., `kb-finanza` -> `finanza.db`, `kb-other` -> `other.db`).
+- **Domain-Agnostic Engines, Isolated Instances:** Keep reusable MCP server code completely agnostic to any single domain. Isolate data per project/domain by registering separate MCP server instances in `config.yaml` pointing to separate databases or storage roots (e.g., `kb-personalfinance` -> `finanza.db`, `kb-other` -> `other.db`).
 - **Companion Skill Integration:** MCP servers live here (outside `skills/`) so they can be shared across multiple skills without violating skill isolation or triggering skill-installer security issues. Companion skills in `skills/` should detect missing MCP tools and guide the user step-by-step through local installation.
 
 ## 2. Package Structure & Mandatory Metadata
@@ -61,7 +61,7 @@ Keep this registry updated whenever a new MCP server is added to `mcp-servers/`:
   - **Purpose**: Domain-agnostic local hybrid RAG engine (SQLite FTS5 BM25 + NumPy L2-normalized float32 cosine similarity with Reciprocal Rank Fusion) exposed as a stdio MCP server (`search_documents`, `get_document_context`, `list_sources`, `list_episodes`, `ingest_documents`).
   - **Cache**: Reuses `${HERMES_HOME}/cache/fastembed` (overridable via `FASTEMBED_CACHE_PATH`).
   - **Active Instances & Companion Skills**:
-    - `kb-finanza`: Bound to `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db` (`minishlab/potion-multilingual-128M`), consumed by `skills/personalfinance-kb/` (read-only Q&A) and `skills/personalfinance-ingest/` (RAG + LLM Wiki ingestion).
+    - `kb-personalfinance`: Bound to `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db` (`minishlab/potion-multilingual-128M`), consumed by `skills/personalfinance-kb/` (read-only Q&A) and `skills/personalfinance-ingest/` (RAG + LLM Wiki ingestion).
 
 ## 8. How to Add New Rules in the Future
 To add new rules that apply globally to all MCP servers in this folder, simply edit this `AGENTS.md` file and append the new rule in the most appropriate section.

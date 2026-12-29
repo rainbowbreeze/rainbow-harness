@@ -2,7 +2,7 @@
 
 Domain-agnostic local hybrid RAG engine (**SQLite FTS5 + NumPy L2-normalized float32 embeddings**) exposed as a stdio **MCP server** for Hermes Agent.
 
-Each collection runs as its own isolated MCP server instance pointing to a dedicated SQLite `.db` file (e.g., `kb-finanza` -> `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db`).
+Each collection runs as its own isolated MCP server instance pointing to a dedicated SQLite `.db` file (e.g., `kb-personalfinance` -> `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db`).
 
 ## Architecture Highlights
 - **No external DB server**: SQLite stdlib (FTS5 `unicode61 remove_diacritics 2`) + NumPy in-memory cosine similarity (cached with `PRAGMA data_version` invalidation).
@@ -52,7 +52,7 @@ KB_BIN="${HERMES_HOME:-$HOME/.hermes}/mcp-servers/kb-embeddings/.venv/bin/kb-emb
 #    auto-unloads ONNX model from RAM after 180s idle by default)
 "${KB_BIN}" serve \
   --db "${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db" \
-  --server-name kb-finanza \
+  --server-name kb-personalfinance \
   --idle-unload-seconds 180
 ```
 

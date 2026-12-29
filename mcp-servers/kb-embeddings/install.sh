@@ -42,14 +42,14 @@ echo "Add the following block to ${HERMES_HOME_DIR}/config.yaml (adjust --db pat
 echo ""
 cat <<EOF
 mcp_servers:
-  kb-finanza:
+  kb-personalfinance:
     command: ${BIN_PATH}
     args:
       - serve
       - --db
       - \${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db
       - --server-name
-      - kb-finanza
+      - kb-personalfinance
     env:
       FASTEMBED_CACHE_PATH: ${CACHE_DIR}
 EOF

@@ -1,6 +1,6 @@
 ---
 name: personalfinance-ingest
-description: Use this skill when the user wants to ingest new personal finance podcast transcripts into both the SQLite RAG database (via kb-finanza MCP) and the LLM Wiki, initialize or backfill Wiki episode/source/concept/comparison pages from existing episodes, rebuild index.md, or lint the Personal Finance BRAIN.
+description: Use this skill when the user wants to ingest new personal finance podcast transcripts into both the SQLite RAG database (via kb-personalfinance MCP) and the LLM Wiki, initialize or backfill Wiki episode/source/concept/comparison pages from existing episodes, rebuild index.md, or lint the Personal Finance BRAIN.
 author: Rainbowbreeze
 license: MIT
 version: 1.0.0
@@ -18,7 +18,7 @@ required_environment_variables:
 # Personal Finance Ingestion & LLM Wiki Maintenance (`personalfinance-ingest`)
 
 You manage ingestion and maintenance of the Personal Finance BRAIN under `${BRAIN_PERSONALFINANCEKB_PATH}/`, keeping **both layers** cleanly decoupled yet synchronized:
-1. **Layer 1 — Deterministic RAG (`kb-finanza` MCP)**: updated via the **`kb-finanza`** MCP tool `ingest_documents` (idempotent via SHA-256, zero LLM tokens; the underlying SQLite file path is owned exclusively by the MCP server).
+1. **Layer 1 — Deterministic RAG (`kb-personalfinance` MCP)**: updated via the **`kb-personalfinance`** MCP tool `ingest_documents` (idempotent via SHA-256, zero LLM tokens; the underlying SQLite file path is owned exclusively by the MCP server).
 2. **Layer 2 — LLM Wiki (`episodes/`, `sources/`, `concepts/`, `comparisons/`, `index.md`, `log.md`)**: structured Markdown synthesis maintained with strict per-source separation, append-only dated timelines, and explicit `[Fonte | Titolo Episodio | YYYY-MM-DD]` provenance.
 
 ## When to Use
@@ -30,7 +30,7 @@ Invoke this skill whenever the user asks to:
 - rebuild `index.md` or run a structural + semantic `lint` on the Wiki.
 
 ## Non-Negotiable Domain Invariants
-1. **RAG First, Always Decoupled**: When ingesting new `.txt` files, ALWAYS run `ingest_documents` on `kb-finanza` first. Even if the Wiki step is skipped or interrupted, the RAG index remains up-to-date.
+1. **RAG First, Always Decoupled**: When ingesting new `.txt` files, ALWAYS run `ingest_documents` on `kb-personalfinance` first. Even if the Wiki step is skipped or interrupted, the RAG index remains up-to-date.
 2. **Immutable `raw/` & Cleaned `transcripts/`**: NEVER edit or overwrite files under `${BRAIN_PERSONALFINANCEKB_PATH}/raw/<source>/` (they are the permanent, unmodified originals with ads intact). Save ad-cleaned versions to the mirrored path `${BRAIN_PERSONALFINANCEKB_PATH}/transcripts/<source>/<filename>.txt` (preserving the `** [YYYYMMDD] ... **` header and 100% of genuine editorial text) and always point `ingest_documents` at `transcripts/`. Episode cards in `episodes/<source>/<YYYY-MM-DD>-<slug>.md` are 1:1 snapshots of a single episode.
 3. **Never Fuse Different Sources**: In `concepts/<tema>.md`, every podcast/author MUST have its own dedicated subsection. Never blend two podcasts into a single combined summary.
 4. **Append-Only Chronology**: When an author updates or reverses a stance in a newer episode, NEVER silently overwrite the older claim. Keep the dated timeline entry and append the new dated stance.
@@ -81,9 +81,9 @@ Use this for 1–5 new podcast `.txt` files (the steady-state workflow):
      - **Explicit sponsor / promo reads** (e.g., *"sponsor di questo episodio"*, discount codes, *"cliccate sul link in descrizione per aprire un conto con N mesi gratis"*).
    - **Strict guardrail**: NEVER remove genuine editorial content (e.g., an actual comparison or review of brokers/ETFs/banks) and NEVER alter the header line (`** [YYYYMMDD] ... **`). When in doubt, keep the passage.
    - Write the cleaned text silently to `${BRAIN_PERSONALFINANCEKB_PATH}/transcripts/<source>/<filename>.txt` (do not include a breakdown or count of removed ads in the user summary or `log.md`).
-3. **Update RAG via MCP (`kb-finanza`)**:
+3. **Update RAG via MCP (`kb-personalfinance`)**:
    - Call `ingest_documents(input_path="${BRAIN_PERSONALFINANCEKB_PATH}/transcripts/<source>/<filename>.txt", source="<source>", base_dir="${BRAIN_PERSONALFINANCEKB_PATH}")`.
-   - If `ingest_documents` is not available in the active toolset, stop and inform the user that `kb-finanza` MCP needs to be updated/restarted (or fall back to RAG-only instructions in `personalfinance-kb/references/mcp-setup.md`).
+   - If `ingest_documents` is not available in the active toolset, stop and inform the user that `kb-personalfinance` MCP needs to be updated/restarted (or fall back to RAG-only instructions in `personalfinance-kb/references/mcp-setup.md`).
    - Verify `errors == 0`.
 4. **Create the episode card**:
    - Read `references/templates.md`.
@@ -94,14 +94,14 @@ Use this for 1–5 new podcast `.txt` files (the steady-state workflow):
 6. **Finalize bookkeeping**:
    - Run `python3 <path-to-skill>/scripts/wiki_ops.py rebuild-index`
    - Run `python3 <path-to-skill>/scripts/wiki_ops.py append-log --action ingest --summary "Ingerito <source> <YYYY-MM-DD>: <title> (RAG + Wiki)"`
-7. Reply concisely in Italian summarizing what was indexed via `kb-finanza` and which Wiki pages were created/updated.
+7. Reply concisely in Italian summarizing what was indexed via `kb-personalfinance` and which Wiki pages were created/updated.
 
 ---
 
 ### Mode 3 — Backfill Historical Episodes in Batches (from `raw/` or `transcripts/`)
 Use this to process historical episodes in clean batches (default 5–10 episodes per batch):
 1. **Check what is pending**:
-   - If rebuilding from original `raw/` files (cleaning ads into `transcripts/` + ingesting via `kb-finanza` MCP + creating `episodes/` cards):
+   - If rebuilding from original `raw/` files (cleaning ads into `transcripts/` + ingesting via `kb-personalfinance` MCP + creating `episodes/` cards):
      ```bash
      python3 <path-to-skill>/scripts/wiki_ops.py pending-raw --limit 10 [--source <slug>]
      ```
@@ -125,7 +125,7 @@ Use this to process historical episodes in clean batches (default 5–10 episode
 Use this after backfilling episode cards (or when the user asks to synthesize a specific source, pillar concept, or comparison):
 1. Read `references/templates.md` and `${BRAIN_PERSONALFINANCEKB_PATH}/index.md`.
 2. Read the relevant episode cards in `episodes/` to identify every pertinent episode and its chronological order.
-3. **Verify against original transcripts via `kb-finanza` MCP**: call `search_documents` (filtered by `source` / date windows when needed) and `get_document_context` on key passages to confirm exact figures, tax rules, nuances, and quotes directly from the original transcripts—never rely solely on a summary of a summary.
+3. **Verify against original transcripts via `kb-personalfinance` MCP**: call `search_documents` (filtered by `source` / date windows when needed) and `get_document_context` on key passages to confirm exact figures, tax rules, nuances, and quotes directly from the original transcripts—never rely solely on a summary of a summary.
 4. Write or update:
    - `sources/<source>.md`: author philosophy, recurring principles, chronological stance timeline.
    - `concepts/<tema>.md`: **separate subsection per `source`**, dated chronology, dedicated *Accordi e disaccordi tra podcast* section, and `[Fonte | Titolo Episodio | YYYY-MM-DD]` provenance on every claim.
