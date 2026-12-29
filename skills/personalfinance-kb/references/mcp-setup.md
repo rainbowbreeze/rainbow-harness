@@ -1,6 +1,6 @@
-# Local MCP Server Setup Guide (`kb-finanza`, from Local Clone)
+# Local MCP Server Setup Guide (`kb-personalfinance`, from Local Clone)
 
-Use this guide when the `kb-finanza` MCP tools (`search_documents`, `get_document_context`, `list_sources`, `list_episodes`) are **not available** in the current session.
+Use this guide when the `kb-personalfinance` MCP tools (`search_documents`, `get_document_context`, `list_sources`, `list_episodes`) are **not available** in the current session.
 
 **Interaction rule**: Do NOT dump all steps at once if the user has to run them manually. Propose proceeding **one step at a time**, waiting for confirmation before moving to the next step (unless the user explicitly asks for the full guide upfront). Communicate with the user in Italian.
 
@@ -48,19 +48,19 @@ Create (if not already present) `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md` docu
 
 ---
 
-## Step 4 — Register `kb-finanza` in `${HERMES_HOME}/config.yaml`
-Add the `kb-finanza` block under `mcp_servers:` in `${HERMES_HOME}/config.yaml`, using **fully expanded absolute paths** (do not leave unexpanded `${...}` variables in `command` or `args`):
+## Step 4 — Register `kb-personalfinance` in `${HERMES_HOME}/config.yaml`
+Add the `kb-personalfinance` block under `mcp_servers:` in `${HERMES_HOME}/config.yaml`, using **fully expanded absolute paths** (do not leave unexpanded `${...}` variables in `command` or `args`):
 
 ```yaml
 mcp_servers:
-  kb-finanza:
+  kb-personalfinance:
     command: /absolute/path/to/hermes/mcp-servers/kb-embeddings/.venv/bin/kb-embeddings
     args:
       - serve
       - --db
       - ${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db
       - --server-name
-      - kb-finanza
+      - kb-personalfinance
     env:
       FASTEMBED_CACHE_PATH: /absolute/path/to/hermes/cache/fastembed
 ```
@@ -92,5 +92,5 @@ Verify database coverage with:
 ---
 
 ## Step 6 — Restart Hermes Agent and Verify
-1. Restart Hermes Agent (CLI / Discord / Telegram gateway) so it loads the new `kb-finanza` MCP server.
+1. Restart Hermes Agent (CLI / Discord / Telegram gateway) so it loads the new `kb-personalfinance` MCP server.
 2. Ask a test question (e.g., *"Quali podcast sono presenti nella knowledge base di finanza personale?"*) so the agent invokes `list_sources()` and confirms the integration works end-to-end.
