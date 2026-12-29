@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import sqlite3
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Sequence, TypedDict
@@ -110,7 +111,14 @@ class KnowledgeBaseStorage:
                 f"not an existing directory: '{self._db_path}'."
             )
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(str(self._db_path), timeout=30.0)
+        # MCP SDK executes synchronous tools in anyio worker threads, so allow
+        # cross-thread use and serialize access via self._lock.
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(
+            str(self._db_path),
+            timeout=30.0,
+            check_same_thread=False,
+        )
         self._conn.row_factory = sqlite3.Row
         # Tracks in-process mutations so caches invalidate even on the same connection
         # (PRAGMA data_version only increments on writes from other connections).
@@ -125,6 +133,11 @@ class KnowledgeBaseStorage:
     @property
     def connection(self) -> sqlite3.Connection:
         return self._conn
+
+    @property
+    def lock(self) -> threading.RLock:
+        """Reentrant lock serializing cross-thread SQLite and cache access."""
+        return self._lock
 
     def close(self) -> None:
         """Close the underlying SQLite connection cleanly."""

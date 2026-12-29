@@ -68,14 +68,15 @@ def create_mcp_server(
             sort_by: Ranking mode: 'relevance' (default), 'date_desc', or 'date_asc'.
             limit: Maximum number of chunks to return (default 8, max 20).
         """
-        return engine.search(
-            query=query,
-            source=source,
-            date_from=date_from,
-            date_to=date_to,
-            sort_by=sort_by,
-            limit=limit,
-        )
+        with storage.lock:
+            return engine.search(
+                query=query,
+                source=source,
+                date_from=date_from,
+                date_to=date_to,
+                sort_by=sort_by,
+                limit=limit,
+            )
 
     @mcp.tool()
     def get_document_context(
@@ -88,16 +89,18 @@ def create_mcp_server(
         Use this to expand context around a matched citation without loading
         the entire episode transcript.
         """
-        return storage.get_document_context(
-            episode_id=episode_id,
-            chunk_index=chunk_index,
-            window=window,
-        )
+        with storage.lock:
+            return storage.get_document_context(
+                episode_id=episode_id,
+                chunk_index=chunk_index,
+                window=window,
+            )
 
     @mcp.tool()
     def list_sources() -> dict[str, list[SourceStats]]:
         """List all indexed sources with episode counts and first/last dates."""
-        return {"sources": storage.list_sources()}
+        with storage.lock:
+            return {"sources": storage.list_sources()}
 
     @mcp.tool()
     def list_episodes(
@@ -110,15 +113,16 @@ def create_mcp_server(
         """List indexed episodes chronologically (newest first) with optional filters."""
         clamped_limit = max(1, min(limit, 100))
         clamped_offset = max(0, offset)
-        return {
-            "episodes": storage.list_episodes(
-                source=source,
-                date_from=date_from,
-                date_to=date_to,
-                limit=clamped_limit,
-                offset=clamped_offset,
-            )
-        }
+        with storage.lock:
+            return {
+                "episodes": storage.list_episodes(
+                    source=source,
+                    date_from=date_from,
+                    date_to=date_to,
+                    limit=clamped_limit,
+                    offset=clamped_offset,
+                )
+            }
 
     return mcp
 

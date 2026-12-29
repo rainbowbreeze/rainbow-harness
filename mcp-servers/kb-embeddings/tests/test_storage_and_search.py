@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Sequence
 
@@ -324,5 +325,32 @@ def test_context_sources_episodes_and_model_switch_fallback(tmp_path: Path) -> N
         stats = storage.get_stats()
         assert [m["model_name"] for m in stats["embedding_models"]] == ["custom/second-model"]
         assert stats["embedding_models"][0]["coverage_pct"] == 100.0
+    finally:
+        storage.close()
+
+
+def test_cross_thread_access_for_mcp_worker_threads(tmp_path: Path) -> None:
+    """Verify storage and search work safely from worker threads (like anyio.to_thread)."""
+    db_path = tmp_path / "finanza.db"
+    storage, _ = _seed_sample_db(db_path)
+
+    try:
+        engine = HybridSearchEngine(
+            storage,
+            embedder_factory=lambda name: DeterministicTopicEmbedder(name),
+        )
+
+        def _worker(query: str) -> int:
+            with storage.lock:
+                res = engine.search(query=query, limit=5)
+                sources = storage.list_sources()
+                assert len(sources) == 2
+                return res["total_matches"]
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            counts = list(
+                pool.map(_worker, ["petrolio", "BTP", "fondo emergenza", "pensione"])
+            )
+        assert all(c > 0 for c in counts)
     finally:
         storage.close()
