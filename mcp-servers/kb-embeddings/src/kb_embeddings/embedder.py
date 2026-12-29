@@ -7,8 +7,11 @@ the `intfloat/multilingual-e5-*` family receive the required 'passage: ' and
 
 from __future__ import annotations
 
+import gc
 import os
 import sys
+import threading
+import time
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Sequence
@@ -86,7 +89,12 @@ class BaseEmbedder(ABC):
 
 
 class FastEmbedder(BaseEmbedder):
-    """Local ONNX embedder backed by fastembed, reusing Hermes's cache folder."""
+    """Local ONNX embedder backed by fastembed, reusing Hermes's cache folder.
+
+    Supports automatic idle unloading (`idle_timeout_seconds`) so long-lived
+    MCP server processes free ONNX model RAM between infrequent queries and
+    reload transparently from the local disk cache on the next request.
+    """
 
     def __init__(
         self,
@@ -94,11 +102,20 @@ class FastEmbedder(BaseEmbedder):
         *,
         cache_dir: Path | None = None,
         batch_size: int = 32,
+        idle_timeout_seconds: float | None = None,
     ) -> None:
         self._model_name = model_name
         self._cache_dir = cache_dir if cache_dir is not None else resolve_hermes_cache_dir()
         self._batch_size = batch_size
+        self._idle_timeout_seconds = (
+            idle_timeout_seconds
+            if idle_timeout_seconds is not None and idle_timeout_seconds > 0
+            else None
+        )
         self._model: object | None = None
+        self._lock = threading.RLock()
+        self._unload_timer: threading.Timer | None = None
+        self._last_used_monotonic: float = 0.0
         # E5 models require asymmetric 'passage: ' / 'query: ' prefixes.
         self._uses_e5_prefixes = "e5" in model_name.lower()
 
@@ -110,8 +127,57 @@ class FastEmbedder(BaseEmbedder):
     def cache_dir(self) -> Path:
         return self._cache_dir
 
-    def _get_model(self) -> object:
-        """Lazily initialize the ONNX TextEmbedding model on first use."""
+    @property
+    def is_loaded(self) -> bool:
+        """Return True if the ONNX model is currently resident in RAM."""
+        with self._lock:
+            return self._model is not None
+
+    def _cancel_timer_locked(self) -> None:
+        """Cancel any pending idle-unload timer (caller must hold self._lock)."""
+        if self._unload_timer is not None:
+            self._unload_timer.cancel()
+            self._unload_timer = None
+
+    def _schedule_unload_locked(self) -> None:
+        """Schedule a daemon timer to release the ONNX model after idle timeout."""
+        self._cancel_timer_locked()
+        if self._idle_timeout_seconds is None:
+            return
+        timer = threading.Timer(self._idle_timeout_seconds, self._on_idle_timeout)
+        timer.daemon = True
+        self._unload_timer = timer
+        timer.start()
+
+    def _on_idle_timeout(self) -> None:
+        """Unload the model only if it has remained idle for the full timeout."""
+        with self._lock:
+            if self._idle_timeout_seconds is None or self._model is None:
+                return
+            elapsed = time.monotonic() - self._last_used_monotonic
+            if elapsed < self._idle_timeout_seconds:
+                return
+            self.unload()
+
+    def unload(self) -> bool:
+        """Release the loaded ONNX model from RAM immediately.
+
+        Returns True if a loaded model was unloaded, False otherwise.
+        """
+        with self._lock:
+            self._cancel_timer_locked()
+            if self._model is None:
+                return False
+            self._model = None
+            gc.collect()
+            print(
+                f"[kb-embeddings] Unloaded idle ONNX model '{self._model_name}' from RAM.",
+                file=sys.stderr,
+            )
+            return True
+
+    def _get_model_locked(self) -> object:
+        """Lazily initialize the ONNX TextEmbedding model (caller must hold self._lock)."""
         if self._model is not None:
             return self._model
 
@@ -149,17 +215,25 @@ class FastEmbedder(BaseEmbedder):
         prefixed = [
             f"passage: {text}" if self._uses_e5_prefixes else text for text in passages
         ]
-        model = self._get_model()
-        # TextEmbedding.embed yields 1D numpy arrays per input string.
-        raw_vectors = list(model.embed(prefixed, batch_size=self._batch_size))  # type: ignore[attr-defined]
+        with self._lock:
+            self._cancel_timer_locked()
+            model = self._get_model_locked()
+            # TextEmbedding.embed yields 1D numpy arrays per input string.
+            raw_vectors = list(model.embed(prefixed, batch_size=self._batch_size))  # type: ignore[attr-defined]
+            self._last_used_monotonic = time.monotonic()
+            self._schedule_unload_locked()
         matrix = np.vstack([np.asarray(vec, dtype=np.float32) for vec in raw_vectors])
         return l2_normalize(matrix)
 
     def embed_query(self, query: str) -> Float32Array:
         """Embed a single query string and return an L2-normalized float32 vector."""
         prefixed = f"query: {query}" if self._uses_e5_prefixes else query
-        model = self._get_model()
-        raw_vectors = list(model.embed([prefixed], batch_size=1))  # type: ignore[attr-defined]
+        with self._lock:
+            self._cancel_timer_locked()
+            model = self._get_model_locked()
+            raw_vectors = list(model.embed([prefixed], batch_size=1))  # type: ignore[attr-defined]
+            self._last_used_monotonic = time.monotonic()
+            self._schedule_unload_locked()
         if not raw_vectors:
             raise RuntimeError("Embedding model returned no vector for query.")
         vec = np.asarray(raw_vectors[0], dtype=np.float32)

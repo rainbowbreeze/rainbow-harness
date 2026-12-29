@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Sequence
@@ -10,7 +11,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from kb_embeddings.chunker import chunk_text
-from kb_embeddings.embedder import BaseEmbedder, format_contextual_passage, l2_normalize
+from kb_embeddings.embedder import (
+    BaseEmbedder,
+    FastEmbedder,
+    format_contextual_passage,
+    l2_normalize,
+)
+from kb_embeddings.ingest import ingest_path
 from kb_embeddings.storage import KnowledgeBaseStorage, compute_sha256
 from kb_embeddings.search import HybridSearchEngine
 
@@ -354,3 +361,95 @@ def test_cross_thread_access_for_mcp_worker_threads(tmp_path: Path) -> None:
         assert all(c > 0 for c in counts)
     finally:
         storage.close()
+
+
+def test_ingest_path_single_file_and_idempotency(tmp_path: Path) -> None:
+    """Verify shared ingest_path helper (used by MCP ingest_documents) handles single .txt files."""
+    raw_dir = tmp_path / "raw" / "the-bull"
+    raw_dir.mkdir(parents=True)
+    ep_file = raw_dir / "ep374.txt"
+    ep_file.write_text(
+        "** [20261126] 374. Petrolio e ETF **\n\n"
+        "Il petrolio muove l'inflazione e i tassi dei titoli di stato americani.",
+        encoding="utf-8",
+    )
+
+    db_path = tmp_path / "finanza.db"
+    storage = KnowledgeBaseStorage(db_path)
+    try:
+        summary_1 = ingest_path(
+            storage=storage,
+            input_path=ep_file,
+            source="the-bull",
+            base_dir=tmp_path,
+            model_name="minishlab/potion-multilingual-128M",
+            embedder_factory=lambda name: DeterministicTopicEmbedder(name),
+        )
+        assert summary_1["total_files"] == 1
+        assert summary_1["inserted"] == 1
+        assert summary_1["errors"] == 0
+
+        # Re-ingesting the same unchanged file must skip it cleanly.
+        summary_2 = ingest_path(
+            storage=storage,
+            input_path=ep_file,
+            source="the-bull",
+            base_dir=tmp_path,
+            embedder_factory=lambda name: DeterministicTopicEmbedder(name),
+        )
+        assert summary_2["skipped"] == 1
+        assert summary_2["inserted"] == 0
+
+        # Newly ingested content is immediately searchable via hybrid search.
+        engine = HybridSearchEngine(
+            storage,
+            embedder_factory=lambda name: DeterministicTopicEmbedder(name),
+        )
+        res = engine.search(query="petrolio inflazione", source="the-bull", limit=3)
+        assert res["mode"] == "hybrid"
+        assert res["total_matches"] == 1
+    finally:
+        storage.close()
+
+
+def test_fastembedder_idle_auto_unload_and_reload() -> None:
+    """Verify FastEmbedder unloads its model from RAM after idle timeout and reloads cleanly."""
+
+    class _DummyOnnxModel:
+        def embed(self, texts: Sequence[str], batch_size: int = 1) -> list[Float32Array]:
+            del batch_size
+            return [np.ones((4,), dtype=np.float32) for _ in texts]
+
+    load_count = 0
+
+    class _TestableFastEmbedder(FastEmbedder):
+        def _get_model_locked(self) -> object:
+            nonlocal load_count
+            if self._model is None:
+                load_count += 1
+                self._model = _DummyOnnxModel()
+            return self._model
+
+    embedder = _TestableFastEmbedder(
+        model_name="minishlab/potion-multilingual-128M",
+        idle_timeout_seconds=0.05,
+    )
+    assert not embedder.is_loaded
+
+    vec1 = embedder.embed_query("petrolio")
+    assert vec1.shape == (4,)
+    assert embedder.is_loaded
+    assert load_count == 1
+
+    # Wait briefly beyond the 50ms idle timeout so the daemon timer unloads the model.
+    deadline = time.monotonic() + 1.0
+    while embedder.is_loaded and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert not embedder.is_loaded
+
+    # Next query transparently reloads the model.
+    vec2 = embedder.embed_query("inflazione")
+    assert vec2.shape == (4,)
+    assert embedder.is_loaded
+    assert load_count == 2
+    embedder.unload()

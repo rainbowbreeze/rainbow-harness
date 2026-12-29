@@ -107,7 +107,7 @@ class KnowledgeBaseStorage:
         self._db_path = db_path.expanduser()
         if self._db_path.exists() and self._db_path.is_dir():
             raise ValueError(
-                f"--db must point to a SQLite file (e.g. '{self._db_path / 'finanza.db'}'), "
+                f"--db must point to a SQLite file (e.g. '{self._db_path / 'knowledge.db'}'), "
                 f"not an existing directory: '{self._db_path}'."
             )
         self._db_path.parent.mkdir(parents=True, exist_ok=True)

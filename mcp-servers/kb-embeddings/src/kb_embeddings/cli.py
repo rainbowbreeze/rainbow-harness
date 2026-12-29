@@ -9,11 +9,10 @@ from pathlib import Path
 from typing import Sequence
 
 from kb_embeddings import DEFAULT_EMBEDDING_MODEL
-from kb_embeddings.chunker import chunk_text
 from kb_embeddings.embedder import FastEmbedder, format_contextual_passage
+from kb_embeddings.ingest import ingest_path
 from kb_embeddings.mcp_server import run_stdio_server
-from kb_embeddings.parser import EpisodeParseError, ParserRegistry
-from kb_embeddings.storage import KnowledgeBaseStorage, compute_sha256
+from kb_embeddings.storage import KnowledgeBaseStorage
 
 
 class CliArgs(argparse.Namespace):
@@ -31,124 +30,35 @@ class CliArgs(argparse.Namespace):
     keep_model: str | None
     vacuum: bool
     server_name: str
-
-
-def _compute_stored_path(file_path: Path, base_dir: Path | None) -> str:
-    """Store relative path when file_path is inside base_dir for DB portability."""
-    resolved_file = file_path.resolve()
-    if base_dir is not None:
-        resolved_base = base_dir.resolve()
-        try:
-            return resolved_file.relative_to(resolved_base).as_posix()
-        except ValueError:
-            pass
-    return resolved_file.as_posix()
+    read_only: bool
+    idle_unload_seconds: float
 
 
 def _cmd_ingest(args: CliArgs) -> int:
-    """Ingest all .txt transcripts from --input into the SQLite database."""
+    """Ingest a .txt file or directory of .txt transcripts into the SQLite database."""
     if not args.input or not args.source:
         print("Error: --input and --source are required for ingest.", file=sys.stderr)
         return 2
 
-    input_dir = Path(args.input).expanduser()
-    if not input_dir.is_dir():
-        print(f"Error: input directory does not exist: {input_dir}", file=sys.stderr)
+    input_path = Path(args.input).expanduser()
+    if not input_path.exists():
+        print(f"Error: input path does not exist: {input_path}", file=sys.stderr)
         return 1
 
-    base_dir = Path(args.base_dir).expanduser() if args.base_dir else input_dir.parent
-    txt_files = sorted(input_dir.rglob("*.txt"))
-    if not txt_files:
-        print(f"Warning: no .txt files found under {input_dir}", file=sys.stderr)
-        return 0
-
-    registry = ParserRegistry()
-    inserted = 0
-    updated = 0
-    skipped = 0
-    errors = 0
+    base_dir = Path(args.base_dir).expanduser() if args.base_dir else None
 
     with KnowledgeBaseStorage(Path(args.db)) as storage:
-        active_model = args.model or storage.get_active_embedding_model() or DEFAULT_EMBEDDING_MODEL
-        embedder: FastEmbedder | None = None
-        if not args.no_embeddings:
-            embedder = FastEmbedder(model_name=active_model)
-            if storage.get_active_embedding_model() is None or args.model is not None:
-                storage.set_active_embedding_model(active_model)
+        summary = ingest_path(
+            storage=storage,
+            input_path=input_path,
+            source=args.source,
+            base_dir=base_dir,
+            model_name=args.model,
+            compute_embeddings=not args.no_embeddings,
+        )
 
-        for file_path in txt_files:
-            stored_path = _compute_stored_path(file_path, base_dir)
-            try:
-                raw_bytes = file_path.read_bytes()
-                file_hash = compute_sha256(raw_bytes)
-                raw_text = raw_bytes.decode("utf-8")
-            except (OSError, UnicodeDecodeError) as exc:
-                print(f"Error reading '{file_path}': {exc}", file=sys.stderr)
-                errors += 1
-                continue
-
-            # Fast-path idempotency check before parsing or computing embeddings.
-            existing = storage.connection.execute(
-                "SELECT file_hash FROM episodes WHERE file_path = ?",
-                (stored_path,),
-            ).fetchone()
-            if existing is not None and str(existing["file_hash"]) == file_hash:
-                skipped += 1
-                continue
-
-            try:
-                episode = registry.parse_text(file_path, raw_text, source=args.source)
-            except EpisodeParseError as exc:
-                print(f"Parse error in '{file_path}': {exc}", file=sys.stderr)
-                errors += 1
-                continue
-
-            chunks = chunk_text(episode.text)
-            if not chunks:
-                print(f"Warning: '{file_path}' produced 0 chunks; skipping.", file=sys.stderr)
-                errors += 1
-                continue
-
-            embeddings = None
-            if embedder is not None:
-                passages = [
-                    format_contextual_passage(
-                        source=episode.source,
-                        episode_date=episode.episode_date,
-                        title=episode.title,
-                        chunk_text=c.text,
-                    )
-                    for c in chunks
-                ]
-                embeddings = embedder.embed_passages(passages)
-
-            outcome = storage.upsert_episode(
-                source=episode.source,
-                episode_date=episode.episode_date,
-                title=episode.title,
-                file_path=stored_path,
-                file_hash=file_hash,
-                chunks=chunks,
-                model_name=active_model if embeddings is not None else None,
-                embeddings=embeddings,
-            )
-            if outcome == "inserted":
-                inserted += 1
-            elif outcome == "updated":
-                updated += 1
-            else:
-                skipped += 1
-
-    summary = {
-        "source": args.source,
-        "total_files": len(txt_files),
-        "inserted": inserted,
-        "updated": updated,
-        "skipped": skipped,
-        "errors": errors,
-    }
     print(json.dumps(summary, indent=2, ensure_ascii=False))
-    return 0 if errors == 0 else 1
+    return 0 if summary["errors"] == 0 else 1
 
 
 def _cmd_reindex_embeddings(args: CliArgs) -> int:
@@ -242,6 +152,8 @@ def _cmd_serve(args: CliArgs) -> int:
         db_path=Path(args.db),
         override_model=args.model,
         server_name=args.server_name,
+        read_only=args.read_only,
+        idle_unload_seconds=args.idle_unload_seconds,
     )
     return 0
 
@@ -327,6 +239,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--server-name",
         default="kb-embeddings",
         help="MCP server identifier (default: kb-embeddings).",
+    )
+    p_serve.add_argument(
+        "--read-only",
+        action="store_true",
+        help="Disable write MCP tools such as ingest_documents.",
+    )
+    p_serve.add_argument(
+        "--idle-unload-seconds",
+        type=float,
+        default=180.0,
+        help="Unload ONNX model from RAM after N seconds of inactivity (default: 180; 0 disables).",
     )
 
     return parser

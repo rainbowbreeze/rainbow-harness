@@ -5,7 +5,7 @@ Domain-agnostic local hybrid RAG engine (**SQLite FTS5 + NumPy L2-normalized flo
 Each collection runs as its own isolated MCP server instance pointing to a dedicated SQLite `.db` file (e.g., `kb-finanza` -> `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db`).
 
 ## Architecture Highlights
-- **Zero external DB server**: SQLite stdlib (FTS5 `unicode61 remove_diacritics 2`) + NumPy in-memory cosine similarity (cached with `PRAGMA data_version` invalidation).
+- **No external DB server**: SQLite stdlib (FTS5 `unicode61 remove_diacritics 2`) + NumPy in-memory cosine similarity (cached with `PRAGMA data_version` invalidation).
 - **Multi-model embeddings table**: `chunk_embeddings(chunk_id, model_name, dimensions, vector)` supports blue/green model switches (`reindex-embeddings` -> `prune-embeddings`) without touching texts or FTS5.
 - **Graceful FTS5 fallback**: if vectors for the active model are missing, search automatically degrades to lexical FTS5 and returns a `warnings` field.
 - **Contextual Header**: `Fonte: <source> | Data: <episode_date> | Episodio: <title>` is prepended only during embedding computation.
@@ -48,10 +48,12 @@ KB_BIN="${HERMES_HOME:-$HOME/.hermes}/mcp-servers/kb-embeddings/.venv/bin/kb-emb
   --keep-model minishlab/potion-multilingual-128M \
   --vacuum
 
-# 5. Run the stdio MCP server (normally launched by Hermes Agent)
+# 5. Run the stdio MCP server (normally launched by Hermes Agent;
+#    auto-unloads ONNX model from RAM after 180s idle by default)
 "${KB_BIN}" serve \
   --db "${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db" \
-  --server-name kb-finanza
+  --server-name kb-finanza \
+  --idle-unload-seconds 180
 ```
 
 ## Exposed MCP Tools
@@ -59,3 +61,4 @@ KB_BIN="${HERMES_HOME:-$HOME/.hermes}/mcp-servers/kb-embeddings/.venv/bin/kb-emb
 2. `get_document_context(episode_id, chunk_index, window=1)`
 3. `list_sources()`
 4. `list_episodes(source?, date_from?, date_to?, limit=20, offset=0)`
+5. `ingest_documents(input_path, source, base_dir?, model?)` *(disabled when launched with `--read-only`)*

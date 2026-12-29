@@ -58,10 +58,10 @@ All Python code in `mcp-servers/` MUST adhere to these standards:
 ## 7. Registered MCP Servers
 Keep this registry updated whenever a new MCP server is added to `mcp-servers/`:
 - **`kb-embeddings`** (`mcp-servers/kb-embeddings/`):
-  - **Purpose**: Domain-agnostic local hybrid RAG engine (SQLite FTS5 BM25 + NumPy L2-normalized float32 cosine similarity with Reciprocal Rank Fusion) exposed as a stdio MCP server (`search_documents`, `get_document_context`, `list_sources`, `list_episodes`).
+  - **Purpose**: Domain-agnostic local hybrid RAG engine (SQLite FTS5 BM25 + NumPy L2-normalized float32 cosine similarity with Reciprocal Rank Fusion) exposed as a stdio MCP server (`search_documents`, `get_document_context`, `list_sources`, `list_episodes`, `ingest_documents`).
   - **Cache**: Reuses `${HERMES_HOME}/cache/fastembed` (overridable via `FASTEMBED_CACHE_PATH`).
   - **Active Instances & Companion Skills**:
-    - `kb-finanza`: Bound to `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db` (`minishlab/potion-multilingual-128M`), consumed by `skills/personalfinance-kb/`.
+    - `kb-finanza`: Bound to `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db` (`minishlab/potion-multilingual-128M`), consumed by `skills/personalfinance-kb/` (read-only Q&A) and `skills/personalfinance-ingest/` (RAG + LLM Wiki ingestion).
 
 ## 8. How to Add New Rules in the Future
 To add new rules that apply globally to all MCP servers in this folder, simply edit this `AGENTS.md` file and append the new rule in the most appropriate section.

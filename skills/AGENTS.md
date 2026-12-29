@@ -86,7 +86,7 @@ When creating or modifying skills in this repository, they must adhere to the re
 Skills belonging to a shared domain should also include their domain identifier in `metadata.hermes.tags` and follow these domain rules:
 - **`GAS`**: Skills managing the Gruppo Acquisto Solidale (e.g., `gas-process-updates`, `gas-send-daily-updates`).
 - **`healthdossier`**: Skills sharing the multi-person family health dossier BRAIN using the `healthdossier-*` naming prefix (e.g., `healthdossier-ingest` dedicated strictly to ingestion and dossier maintenance, `healthdossier-status` for read-only patient status and queries, and future skills like `healthdossier-reminders` for proactive due-date checks).
-- **`personalfinance`**: Skills managing the personal finance knowledge base and podcast Q&A domain (e.g., `personalfinance-kb`).
+- **`personalfinance`**: Skills managing the personal finance knowledge base, LLM Wiki, and podcast Q&A domain (e.g., `personalfinance-kb` for read-only Q&A, `personalfinance-ingest` for RAG + LLM Wiki ingestion, backfill, and lint).
 - **`yellowfamily`**: Skills managing the Yellow Family domain (e.g., `yellowfamily-agenda-tomorrow`, `yellowfamily-inbox-triage`).
 
 ### Common Environment Variables
@@ -122,9 +122,11 @@ Skills must reference the shared folders and conventions for their group instead
     - **Language & Schema Governance:** Skill instructions (`SKILL.md`) and CLI flags are written in **English**, while all BRAIN contents and user-facing replies preserve the **language of the user's input or document** (defaulting to Italian). Whenever the shared BRAIN layout or markers change in a breaking way, increment `schema_version` in `SCHEMA.md` and align all dependent `healthdossier-*` skills.
 - **`personalfinance`**:
   - **Shared BRAIN Layout (under `${BRAIN_PERSONALFINANCEKB_PATH}/`)**:
-    - `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md`: Self-describing contract for the collection (active embedding model, chunking settings, transcript formats, and future LLM Wiki conventions).
+    - `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md`: Self-describing contract for the collection (active embedding model, chunking settings, transcript formats, and LLM Wiki taxonomy/conventions).
     - `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db`: SQLite RAG database managed by the domain-agnostic MCP server (`mcp-servers/kb-embeddings`, exposed in Hermes as `kb-finanza`).
-    - `${BRAIN_PERSONALFINANCEKB_PATH}/raw/<podcast-slug>/`: Immutable original `.txt` episode transcripts.
+    - `${BRAIN_PERSONALFINANCEKB_PATH}/raw/<podcast-slug>/`: Immutable original `.txt` episode transcripts (unmodified, including ads/promos).
+    - `${BRAIN_PERSONALFINANCEKB_PATH}/transcripts/<podcast-slug>/`: Ad-cleaned `.txt` transcripts mirroring `raw/<podcast-slug>/`, indexed into `finanza.db`.
+    - `${BRAIN_PERSONALFINANCEKB_PATH}/index.md`, `log.md`, `episodes/`, `sources/`, `concepts/`, `comparisons/`: Phase 2 LLM Wiki synthesis layer (maintained by `personalfinance-ingest` and read by `personalfinance-kb`).
   - **Embedding & Runtime Conventions**:
     - Default embedding model for this collection: **`minishlab/potion-multilingual-128M`** (tracked at runtime in `meta.active_embedding_model` inside `finanza.db` and documented in `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md`).
     - Local ONNX model cache MUST reuse Hermes's cache directory (`${HERMES_HOME}/cache/fastembed`), without creating an external cache directory.

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from kb_embeddings.embedder import BaseEmbedder, FastEmbedder
+from kb_embeddings.ingest import IngestSummary, ingest_path
 from kb_embeddings.search import HybridSearchEngine, SearchResponse
 from kb_embeddings.storage import (
     DocumentContextResult,
@@ -21,6 +22,8 @@ def create_mcp_server(
     db_path: Path,
     override_model: str | None = None,
     server_name: str = "kb-embeddings",
+    read_only: bool = False,
+    idle_unload_seconds: float = 180.0,
 ) -> Any:
     """Create and configure a FastMCP server bound to a single SQLite DB."""
     # Support both mcp SDK v2.x (MCPServer) and v1.x (FastMCP).
@@ -38,8 +41,17 @@ def create_mcp_server(
 
     storage = KnowledgeBaseStorage(db_path)
 
+    # Share a single embedder cache between search and ingestion so models
+    # stay warm in RAM without loading duplicate ONNX sessions.
+    embedder_cache: dict[str, BaseEmbedder] = {}
+
     def _make_embedder(model_name: str) -> BaseEmbedder:
-        return FastEmbedder(model_name=model_name)
+        if model_name not in embedder_cache:
+            embedder_cache[model_name] = FastEmbedder(
+                model_name=model_name,
+                idle_timeout_seconds=idle_unload_seconds if idle_unload_seconds > 0 else None,
+            )
+        return embedder_cache[model_name]
 
     engine = HybridSearchEngine(
         storage,
@@ -124,6 +136,38 @@ def create_mcp_server(
                 )
             }
 
+    if not read_only:
+
+        @mcp.tool()
+        def ingest_documents(
+            input_path: str,
+            source: str,
+            base_dir: str | None = None,
+            model: str | None = None,
+        ) -> IngestSummary:
+            """Idempotently ingest a single .txt file or a directory of .txt transcripts.
+
+            Updates SQLite episodes, chunks, FTS5 index, and embeddings in one
+            transaction using SHA-256 idempotency (unchanged files are skipped).
+
+            Args:
+                input_path: Absolute path to a single .txt file or directory of .txt files.
+                source: Canonical source slug (e.g. 'the-bull').
+                base_dir: Optional root directory for portable relative file_path storage
+                    (defaults to the directory containing the SQLite database).
+                model: Optional embedding model override (defaults to DB active model).
+            """
+            with storage.lock:
+                return ingest_path(
+                    storage=storage,
+                    input_path=Path(input_path),
+                    source=source,
+                    base_dir=Path(base_dir) if base_dir else None,
+                    model_name=model or override_model,
+                    compute_embeddings=True,
+                    embedder_factory=_make_embedder,
+                )
+
     return mcp
 
 
@@ -132,16 +176,26 @@ def run_stdio_server(
     db_path: Path,
     override_model: str | None = None,
     server_name: str = "kb-embeddings",
+    read_only: bool = False,
+    idle_unload_seconds: float = 180.0,
 ) -> None:
     """Start the MCP server on stdio (all diagnostics go to stderr)."""
+    mode_label = "read-only" if read_only else "read-write"
+    idle_label = (
+        f"idle-unload={int(idle_unload_seconds)}s"
+        if idle_unload_seconds > 0
+        else "idle-unload=off"
+    )
     print(
-        f"[kb-embeddings] Starting MCP server '{server_name}' on db='{db_path}'",
+        f"[kb-embeddings] Starting MCP server '{server_name}' ({mode_label}, {idle_label}) on db='{db_path}'",
         file=sys.stderr,
     )
     server = create_mcp_server(
         db_path=db_path,
         override_model=override_model,
         server_name=server_name,
+        read_only=read_only,
+        idle_unload_seconds=idle_unload_seconds,
     )
     # Default transport is stdio in both mcp v1.x and v2.x.
     server.run()

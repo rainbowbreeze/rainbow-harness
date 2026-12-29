@@ -37,9 +37,12 @@ Assicurati che esista la cartella radice della collection con le trascrizioni `.
 ${BRAIN_PERSONALFINANCEKB_PATH}/
 ├── SCHEMA.md
 ├── finanza.db                    # creato dal primo ingest
-└── raw/
-    ├── the-bull/                 # file .txt di The Bull
-    └── <altro-podcast>/          # eventuali altri podcast
+├── raw/
+│   ├── the-bull/                 # file .txt originali immutabili (con pubblicità)
+│   └── <altro-podcast>/
+└── transcripts/
+    ├── the-bull/                 # file .txt puliti (senza pubblicità) -> indicizzati nel RAG
+    └── <altro-podcast>/
 ```
 
 Crea (se non esiste già) `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md` documentando il modello di embedding scelto (`minishlab/potion-multilingual-128M`), la dimensione chunk e le fonti indicizzate.
