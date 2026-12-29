@@ -31,7 +31,7 @@ KB_BIN="${HERMES_HOME:-$HOME/.hermes}/mcp-servers/kb-embeddings/.venv/bin/kb-emb
   --input "${BRAIN_PERSONALFINANCEKB_PATH}/raw/the-bull" \
   --base-dir "${BRAIN_PERSONALFINANCEKB_PATH}" \
   --source the-bull \
-  --model intfloat/multilingual-e5-base
+  --model minishlab/potion-multilingual-128M
 
 # 2. Check database statistics and vector coverage
 "${KB_BIN}" stats --db "${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db"
@@ -39,13 +39,13 @@ KB_BIN="${HERMES_HOME:-$HOME/.hermes}/mcp-servers/kb-embeddings/.venv/bin/kb-emb
 # 3. Switch / compute embeddings for another model without re-ingesting texts
 "${KB_BIN}" reindex-embeddings \
   --db "${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db" \
-  --model intfloat/multilingual-e5-base \
+  --model minishlab/potion-multilingual-128M \
   --set-active
 
 # 4. Remove old unused model vectors
 "${KB_BIN}" prune-embeddings \
   --db "${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db" \
-  --keep-model intfloat/multilingual-e5-base \
+  --keep-model minishlab/potion-multilingual-128M \
   --vacuum
 
 # 5. Run the stdio MCP server (normally launched by Hermes Agent)

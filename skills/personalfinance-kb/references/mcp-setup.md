@@ -42,12 +42,12 @@ ${BRAIN_PERSONALFINANCEKB_PATH}/
     └── <altro-podcast>/          # eventuali altri podcast
 ```
 
-Crea (se non esiste già) `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md` documentando il modello di embedding scelto (`intfloat/multilingual-e5-base`), la dimensione chunk e le fonti indicizzate.
+Crea (se non esiste già) `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md` documentando il modello di embedding scelto (`minishlab/potion-multilingual-128M`), la dimensione chunk e le fonti indicizzate.
 
 ---
 
 ## Passo 4 — Esegui il primo `ingest` delle trascrizioni
-Lancia l'indicizzazione (idempotente via SHA-256) per ciascun podcast presente sotto `${BRAIN_PERSONALFINANCEKB_PATH}/raw/`. Al primo avvio `fastembed` scaricherà il modello `intfloat/multilingual-e5-base` dentro `${HERMES_HOME}/cache/fastembed`.
+Lancia l'indicizzazione (idempotente via SHA-256) per ciascun podcast presente sotto `${BRAIN_PERSONALFINANCEKB_PATH}/raw/`. Al primo avvio `fastembed` scaricherà il modello `minishlab/potion-multilingual-128M` dentro `${HERMES_HOME}/cache/fastembed`.
 
 ```bash
 "${HERMES_HOME}/mcp-servers/kb-embeddings/.venv/bin/kb-embeddings" ingest \
@@ -55,7 +55,7 @@ Lancia l'indicizzazione (idempotente via SHA-256) per ciascun podcast presente s
   --input "${BRAIN_PERSONALFINANCEKB_PATH}/raw/the-bull" \
   --base-dir "${BRAIN_PERSONALFINANCEKB_PATH}" \
   --source the-bull \
-  --model intfloat/multilingual-e5-base
+  --model minishlab/potion-multilingual-128M
 ```
 
 Verifica poi lo stato del database:

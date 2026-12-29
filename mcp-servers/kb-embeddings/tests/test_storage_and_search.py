@@ -64,7 +64,7 @@ class DeterministicTopicEmbedder(BaseEmbedder):
 def _seed_sample_db(db_path: Path) -> tuple[KnowledgeBaseStorage, DeterministicTopicEmbedder]:
     """Populate a temporary DB with multi-source, multi-year finance episodes."""
     storage = KnowledgeBaseStorage(db_path)
-    embedder = DeterministicTopicEmbedder("intfloat/multilingual-e5-base")
+    embedder = DeterministicTopicEmbedder("minishlab/potion-multilingual-128M")
     storage.set_active_embedding_model(embedder.model_name)
 
     episodes = [

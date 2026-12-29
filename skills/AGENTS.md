@@ -126,7 +126,7 @@ Skills must reference the shared folders and conventions for their group instead
     - `${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db`: SQLite RAG database managed by the domain-agnostic MCP server (`mcp-servers/kb-embeddings`, exposed in Hermes as `kb-finanza`).
     - `${BRAIN_PERSONALFINANCEKB_PATH}/raw/<podcast-slug>/`: Immutable original `.txt` episode transcripts.
   - **Embedding & Runtime Conventions**:
-    - Default embedding model for this collection: **`intfloat/multilingual-e5-base`** (tracked at runtime in `meta.active_embedding_model` inside `finanza.db` and documented in `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md`).
+    - Default embedding model for this collection: **`minishlab/potion-multilingual-128M`** (tracked at runtime in `meta.active_embedding_model` inside `finanza.db` and documented in `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md`).
     - Local ONNX model cache MUST reuse Hermes's cache directory (`${HERMES_HOME}/cache/fastembed`), without creating an external cache directory.
     - The generic MCP server code lives outside `skills/` in sibling directory `mcp-servers/kb-embeddings` and is installed on the Hermes host under `${HERMES_HOME}/mcp-servers/kb-embeddings`.
   - **Language & Epistemic Boundary**:
