@@ -119,7 +119,7 @@ class FastEmbedder(BaseEmbedder):
             from fastembed import TextEmbedding  # type: ignore[import-untyped]
         except ImportError as exc:
             raise RuntimeError(
-                "fastembed is not installed in this environment. "
+                f"Failed to import `fastembed.TextEmbedding` ({exc}). "
                 "Install kb-embeddings dependencies with `uv`."
             ) from exc
 

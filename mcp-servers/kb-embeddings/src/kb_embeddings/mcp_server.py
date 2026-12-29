@@ -23,13 +23,18 @@ def create_mcp_server(
     server_name: str = "kb-embeddings",
 ) -> Any:
     """Create and configure a FastMCP server bound to a single SQLite DB."""
+    # Support both mcp SDK v2.x (MCPServer) and v1.x (FastMCP).
     try:
-        from mcp.server.fastmcp import FastMCP
-    except ImportError as exc:
-        raise RuntimeError(
-            "The `mcp` package is required to run the MCP server. "
-            "Install kb-embeddings with `uv`."
-        ) from exc
+        from mcp.server.mcpserver import MCPServer  # type: ignore[import-not-found]
+    except ImportError as exc_v2:
+        try:
+            from mcp.server.fastmcp import FastMCP as MCPServer  # type: ignore[import-not-found]
+        except ImportError as exc_v1:
+            raise RuntimeError(
+                "Failed to import MCP server class from `mcp` "
+                f"(v2: {exc_v2}; v1: {exc_v1}). "
+                "Ensure kb-embeddings is launched from its dedicated .venv installed via `install.sh`."
+            ) from exc_v1
 
     storage = KnowledgeBaseStorage(db_path)
 
@@ -42,7 +47,7 @@ def create_mcp_server(
         override_model=override_model,
     )
 
-    mcp = FastMCP(server_name)
+    mcp = MCPServer(server_name)
 
     @mcp.tool()
     def search_documents(
@@ -134,4 +139,5 @@ def run_stdio_server(
         override_model=override_model,
         server_name=server_name,
     )
-    server.run(transport="stdio")
+    # Default transport is stdio in both mcp v1.x and v2.x.
+    server.run()
