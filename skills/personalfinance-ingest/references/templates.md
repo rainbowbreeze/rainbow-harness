@@ -4,18 +4,18 @@ All Wiki pages under `${BRAIN_PERSONALFINANCEKB_PATH}/` MUST include valid YAML 
 
 ---
 
-## 1. Pillar Topics Taxonomy (`concepts/<tema>.md`)
+## 1. Pillar Topics Taxonomy (`concepts/<topic>.md`)
 Prefer these canonical kebab-case topic slugs (add new ones in `SCHEMA.md` only when a distinct major theme emerges):
-- `asset-allocation` — Costruzione portafoglio, diversificazione, ribilanciamento, orizzonte temporale
-- `fondo-emergenza` — Liquidità, conti deposito, ETF monetari, dimensionamento cuscinetto
-- `etf-azionari` — Indici globali (MSCI World, FTSE All-World, S&P 500), emergenti, fattoriali, PAC vs PIC
-- `etf-obbligazionari` — Duration, rischio tassi, copertura valutaria, bond ETF vs bond singoli
-- `btp` — BTP, BTP Valore, BTP Italia, titoli di Stato europei, scalette obbligazionarie
-- `oro` — Ruolo in portafoglio, ETC oro, protezione inflazione / debasement trade
-- `previdenza-complementare` — Fondi pensione negoziali/aperti, TFR, deducibilità fiscale
-- `fisco` — Regime amministrato vs dichiarativo, minusvalenze, imposta di bollo, tassazione 12,5% / 26%
-- `broker` — Scelta intermediari, commissioni, sicurezza, conti italiani vs esteri
-- `inflazione-tassi` — Banche centrali (Fed, BCE), tassi reali, shock petrolio/macro, cambio EUR/USD
+- `asset-allocation` — Portfolio construction, diversification, rebalancing, time horizon
+- `fondo-emergenza` — Liquidity, deposit accounts, money-market ETFs, emergency buffer sizing
+- `etf-azionari` — Global equity indices (MSCI World, FTSE All-World, S&P 500), emerging markets, factor investing, DCA vs lump sum
+- `etf-obbligazionari` — Duration, interest-rate risk, currency hedging, bond ETFs vs individual bonds
+- `btp` — Italian BTPs, BTP Valore, BTP Italia, European government bonds, bond ladders
+- `oro` — Portfolio role, gold ETCs, inflation hedge / debasement trade
+- `previdenza-complementare` — Negotiated/open pension funds, TFR allocation, tax deductibility
+- `fisco` — Administered vs declarative tax regime, capital losses, stamp duty, 12.5% / 26% taxation
+- `broker` — Broker selection, fees, safety, Italian vs foreign accounts
+- `inflazione-tassi` — Central banks (Fed, ECB), real rates, oil/macro shocks, EUR/USD exchange rate
 
 ---
 
@@ -25,7 +25,6 @@ Immutable 1:1 summary of a single episode. Keep concise (~150–300 words).
 ```markdown
 ---
 type: episode
-episode_id: 123
 source: the-bull
 episode_date: 2026-11-26
 title: "374. È il petrolio che muove i tuoi ETF per questo oro e bond hanno deluso"

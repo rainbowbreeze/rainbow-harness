@@ -35,7 +35,18 @@ Invoke this skill whenever the user asks to:
 3. **Never Fuse Different Sources**: In `concepts/<tema>.md`, every podcast/author MUST have its own dedicated subsection. Never blend two podcasts into a single combined summary.
 4. **Append-Only Chronology**: When an author updates or reverses a stance in a newer episode, NEVER silently overwrite the older claim. Keep the dated timeline entry and append the new dated stance.
 5. **100% Provenance**: Every claim, position, or stance change in `sources/`, `concepts/`, and `comparisons/` MUST cite `[Fonte | Titolo Episodio | YYYY-MM-DD]` (and link to the episode card when present).
-6. **Language**: Write all Wiki content and user-facing replies in **Italian**. Wrap any URL in angle brackets (`<https://...>`).
+6. **Page Thresholds & Mass-Update Guardrail**:
+   - Create a `concepts/<topic>.md` page ONLY when a topic is central to at least 1 episode or discussed in 2+ episodes—never for passing mentions.
+   - Only use canonical topic slugs from `SCHEMA.md` (add new topics to `SCHEMA.md` first before using them).
+   - Keep synthesis pages scannable (~200 lines max); propose splitting longer pages into focused sub-pages with cross-links.
+   - Ask the user for confirmation before modifying 10+ existing synthesis pages in a single operation.
+7. **Language**: Write all Wiki content and user-facing replies in **Italian**. Wrap any URL in angle brackets (`<https://...>`).
+
+## Session Orientation (Always Do First on an Existing Wiki)
+Before creating, compiling, or linting synthesis pages (`sources/`, `concepts/`, `comparisons/`), ALWAYS orient yourself first:
+1. Read `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md` (conventions and canonical topic taxonomy).
+2. Read `${BRAIN_PERSONALFINANCEKB_PATH}/index.md` (lean catalog of existing synthesis pages and per-source episode counts; read `episodes/INDEX.md` only when browsing individual episode cards).
+3. Read the last 20–30 lines of `${BRAIN_PERSONALFINANCEKB_PATH}/log.md` to see recent activity and avoid duplicating work.
 
 ## Deterministic Helper Script
 Use the bundled stdlib-only script `<path-to-skill>/scripts/wiki_ops.py` via `python3` for all mechanical bookkeeping (it reads `${BRAIN_PERSONALFINANCEKB_PATH}` automatically):
@@ -128,7 +139,7 @@ Use this after backfilling episode cards (or when the user asks to synthesize a 
    ```bash
    python3 <path-to-skill>/scripts/wiki_ops.py lint
    ```
-2. Review the JSON report (missing episode cards vs `transcripts/`, missing frontmatter, broken relative links, orphan pages not in `index.md`).
+2. Review the JSON report (missing episode cards vs `transcripts/`, missing/incomplete frontmatter, unknown topics outside `SCHEMA.md` taxonomy, synthesis pages > 200 lines, broken relative links, orphan pages in `index.md`/`episodes/INDEX.md`, graph orphans with 0 inbound links, and `log.md` rotation > 500 entries).
 3. Perform a **semantic lint** on `index.md`, `sources/`, and `concepts/`:
    - Identify duplicate/overlapping concept pages that should be merged.
    - Identify unflagged contradictions within the same author's timeline (same `source`, conflicting claims across different dates without an explicit timeline note).

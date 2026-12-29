@@ -32,10 +32,32 @@ WIKI_SUBDIRS: Final[tuple[str, ...]] = (
     "comparisons",
 )
 
+# Default canonical pillar topics (used if SCHEMA.md does not list custom ones).
+DEFAULT_TOPIC_TAXONOMY: Final[frozenset[str]] = frozenset(
+    {
+        "asset-allocation",
+        "fondo-emergenza",
+        "etf-azionari",
+        "etf-obbligazionari",
+        "btp",
+        "oro",
+        "previdenza-complementare",
+        "fisco",
+        "broker",
+        "inflazione-tassi",
+    }
+)
+
+# Thresholds aligned with llm-wiki best practices.
+MAX_SYNTHESIS_PAGE_LINES: Final[int] = 200
+MAX_LOG_ENTRIES_BEFORE_ROTATION: Final[int] = 500
+
 # Matches standard Markdown links `[label](target)` while ignoring external URLs/anchors.
 _MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 _NON_SLUG_RE = re.compile(r"[^a-z0-9]+")
 _MULTI_SPACE_RE = re.compile(r"\s+")
+_BACKTICK_TOKEN_RE = re.compile(r"`([a-z0-9-]+)`")
+_LOG_ENTRY_RE = re.compile(r"^- \*\*\d{4}-\d{2}-\d{2}", re.MULTILINE)
 
 # Header patterns matching kb-embeddings parsers for extracting (date, title) from .txt files.
 _STAR_HEADER_RE = re.compile(
@@ -255,6 +277,8 @@ def _scan_existing_episode_cards(brain_root: Path) -> tuple[set[str], set[str]]:
         return covered_transcripts, covered_cards
 
     for md_file in sorted(episodes_dir.rglob("*.md")):
+        if md_file.name.upper() == "INDEX.MD":
+            continue
         rel = md_file.relative_to(brain_root).as_posix()
         covered_cards.add(rel)
         try:
@@ -265,6 +289,48 @@ def _scan_existing_episode_cards(brain_root: Path) -> tuple[set[str], set[str]]:
         if transcript_ref:
             covered_transcripts.add(transcript_ref)
     return covered_transcripts, covered_cards
+
+
+def _parse_yaml_inline_list(raw_value: str) -> list[str]:
+    """Parse a flat YAML inline list such as '[btp, fisco]' into clean strings."""
+    cleaned = raw_value.strip()
+    if not cleaned:
+        return []
+    if cleaned.startswith("[") and cleaned.endswith("]"):
+        cleaned = cleaned[1:-1]
+    items: list[str] = []
+    for part in cleaned.split(","):
+        token = part.strip().strip("'\"")
+        if token:
+            items.append(token)
+    return items
+
+
+def _load_topic_taxonomy(brain_root: Path) -> set[str]:
+    """Load allowed topic slugs from SCHEMA.md (falls back to DEFAULT_TOPIC_TAXONOMY)."""
+    schema_path = brain_root / "SCHEMA.md"
+    if not schema_path.is_file():
+        return set(DEFAULT_TOPIC_TAXONOMY)
+
+    try:
+        text = schema_path.read_text(encoding="utf-8")
+    except OSError:
+        return set(DEFAULT_TOPIC_TAXONOMY)
+
+    # Extract backticked kebab-case tokens under the taxonomy section if present.
+    in_taxonomy = False
+    found: set[str] = set()
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## ") and "tassonomia" in stripped.lower():
+            in_taxonomy = True
+            continue
+        if in_taxonomy and stripped.startswith("## "):
+            break
+        if in_taxonomy:
+            found.update(_BACKTICK_TOKEN_RE.findall(stripped))
+
+    return found if found else set(DEFAULT_TOPIC_TAXONOMY)
 
 
 def _default_schema_v2() -> str:
@@ -286,8 +352,9 @@ Il database SQLite RAG è gestito esclusivamente dal server MCP `kb-finanza` (co
 ## 1. Layout directory
 - `raw/<podcast-slug>/*.txt`: trascrizioni originali **100% immutabili** (incluse pubblicità/promo).
 - `transcripts/<podcast-slug>/*.txt`: trascrizioni **pulite** (senza pubblicità/promo), speculari a `raw/`, indicizzate nel RAG via MCP `kb-finanza`.
-- `index.md`: catalogo rigenerabile delle pagine Wiki.
-- `log.md`: registro cronologico append-only delle operazioni.
+- `index.md`: indice snello delle pagine di sintesi (`sources/`, `concepts/`, `comparisons/`) + riepilogo episodi per fonte.
+- `episodes/INDEX.md`: catalogo completo delle schede episodio raggruppate per podcast.
+- `log.md`: registro cronologico append-only delle operazioni (ruotare in `log-YYYY.md` oltre 500 voci).
 - `episodes/<podcast-slug>/<YYYY-MM-DD>-<slug>.md`: schede episodio 1:1 immutabili.
 - `sources/<podcast-slug>.md`: profilo autore/podcast e timeline dei cambi di posizione.
 - `concepts/<tema>.md`: pagine tematiche multi-fonte (posizioni separate per fonte, cronologia datata append-only, accordi/disaccordi).
@@ -296,11 +363,12 @@ Il database SQLite RAG è gestito esclusivamente dal server MCP `kb-finanza` (co
 ## 2. Tassonomia temi pilastro (`concepts/`)
 `asset-allocation`, `fondo-emergenza`, `etf-azionari`, `etf-obbligazionari`, `btp`, `oro`, `previdenza-complementare`, `fisco`, `broker`, `inflazione-tassi`.
 
-## 3. Regole di provenance e confine epistemico
-1. Ogni affermazione nella Wiki cita esplicitamente `[Fonte | Titolo Episodio | YYYY-MM-DD]`.
-2. Mai fondere due podcast in un riassunto unico nelle pagine `concepts/`.
-3. Mai sovrascrivere in silenzio posizioni passate quando un autore cambia idea: appendere la nuova data.
-4. Le risposte Q&A separano sempre **Sezione 1 (Dal corpus / Wiki)** da **Sezione 2 (Note aggiuntive del modello)**.
+## 3. Soglie pagine e regole di provenance
+1. **Page Thresholds**: crea una pagina in `concepts/` solo se il tema è centrale in almeno 1 episodio o trattato in 2+ episodi (mai per menzioni di passaggio). Spezza le pagine di sintesi oltre ~200 righe.
+2. Ogni affermazione nella Wiki cita esplicitamente `[Fonte | Titolo Episodio | YYYY-MM-DD]`.
+3. Mai fondere due podcast in un riassunto unico nelle pagine `concepts/`.
+4. Mai sovrascrivere in silenzio posizioni passate quando un autore cambia idea: appendere la nuova data.
+5. Le risposte Q&A separano sempre **Sezione 1 (Dal corpus / Wiki)** da **Sezione 2 (Note aggiuntive del modello)**.
 """
 
 
@@ -473,6 +541,8 @@ def _collect_wiki_pages(brain_root: Path) -> list[PageMetadata]:
         if not sec_dir.is_dir():
             continue
         for md_file in sorted(sec_dir.rglob("*.md")):
+            if md_file.name.upper() == "INDEX.MD":
+                continue
             rel = md_file.relative_to(brain_root).as_posix()
             try:
                 fm = parse_frontmatter(md_file.read_text(encoding="utf-8"))
@@ -493,7 +563,7 @@ def _collect_wiki_pages(brain_root: Path) -> list[PageMetadata]:
 
 
 def cmd_rebuild_index(brain_root: Path) -> dict[str, object]:
-    """Deterministically regenerate index.md from all Wiki page frontmatters."""
+    """Regenerate lean index.md (synthesis pages) and episodes/INDEX.md (full episode catalog)."""
     pages = _collect_wiki_pages(brain_root)
     sources = [p for p in pages if p["rel_path"].startswith("sources/")]
     concepts = [p for p in pages if p["rel_path"].startswith("concepts/")]
@@ -502,10 +572,16 @@ def cmd_rebuild_index(brain_root: Path) -> dict[str, object]:
     episodes.sort(key=lambda p: (p["episode_date"], p["rel_path"]), reverse=True)
 
     now_str = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    # 1. Lean root index.md (keeps context compact even with 300+ episode cards).
     lines: list[str] = [
         "# Personal Finance LLM Wiki — Indice",
         "",
-        f"_Aggiornato automaticamente il {now_str}. Totale pagine: {len(pages)}._",
+        (
+            f"_Aggiornato automaticamente il {now_str}. "
+            f"Pagine di sintesi: {len(sources) + len(concepts) + len(comparisons)} | "
+            f"Schede episodio: {len(episodes)}._"
+        ),
         "",
     ]
 
@@ -516,11 +592,7 @@ def cmd_rebuild_index(brain_root: Path) -> dict[str, object]:
             lines.append("")
             return
         for item in items:
-            prefix = ""
-            if item["source"] and item["episode_date"]:
-                prefix = f"`{item['episode_date']}` [`{item['source']}`] "
-            elif item["source"]:
-                prefix = f"[`{item['source']}`] "
+            prefix = f"[`{item['source']}`] " if item["source"] else ""
             summary_part = f" — {item['summary']}" if item["summary"] else ""
             lines.append(f"- {prefix}[{item['title']}]({item['rel_path']}){summary_part}")
         lines.append("")
@@ -528,12 +600,59 @@ def cmd_rebuild_index(brain_root: Path) -> dict[str, object]:
     _render_section("Fonti / Podcast", sources)
     _render_section("Concetti Pilastro", concepts)
     _render_section("Confronti", comparisons)
-    _render_section("Schede Episodio", episodes)
+
+    # Compact per-source episode counts linking to episodes/INDEX.md.
+    lines.append(f"## Schede Episodio ({len(episodes)})")
+    if not episodes:
+        lines.append("- _Nessuna scheda episodio presente._")
+    else:
+        counts_by_source: dict[str, int] = {}
+        for ep in episodes:
+            src = ep["source"] or "sconosciuto"
+            counts_by_source[src] = counts_by_source.get(src, 0) + 1
+        for src in sorted(counts_by_source):
+            lines.append(f"- `{src}`: {counts_by_source[src]} schede")
+        lines.append("- [Catalogo completo schede episodio](episodes/INDEX.md)")
+    lines.append("")
 
     index_path = brain_root / "index.md"
     index_path.write_text("\n".join(lines), encoding="utf-8")
+
+    # 2. Dedicated episodes/INDEX.md grouped by source (newest first).
+    episodes_dir = brain_root / "episodes"
+    episodes_dir.mkdir(parents=True, exist_ok=True)
+    ep_lines: list[str] = [
+        "# Catalogo Schede Episodio",
+        "",
+        f"_Aggiornato automaticamente il {now_str}. Totale schede: {len(episodes)}._",
+        "",
+    ]
+    if not episodes:
+        ep_lines.append("- _Nessuna scheda episodio presente._")
+        ep_lines.append("")
+    else:
+        by_source: dict[str, list[PageMetadata]] = {}
+        for ep in episodes:
+            src = ep["source"] or "sconosciuto"
+            by_source.setdefault(src, []).append(ep)
+        for src in sorted(by_source):
+            src_eps = by_source[src]
+            ep_lines.append(f"## `{src}` ({len(src_eps)})")
+            for ep in src_eps:
+                rel_from_episodes = ep["rel_path"].removeprefix("episodes/")
+                date_prefix = f"`{ep['episode_date']}` " if ep["episode_date"] else ""
+                summary_part = f" — {ep['summary']}" if ep["summary"] else ""
+                ep_lines.append(
+                    f"- {date_prefix}[{ep['title']}]({rel_from_episodes}){summary_part}"
+                )
+            ep_lines.append("")
+
+    episodes_index_path = episodes_dir / "INDEX.md"
+    episodes_index_path.write_text("\n".join(ep_lines), encoding="utf-8")
+
     return {
         "index_path": str(index_path),
+        "episodes_index_path": str(episodes_index_path),
         "total_pages": len(pages),
         "sources": len(sources),
         "concepts": len(concepts),
@@ -574,23 +693,48 @@ def cmd_lint(brain_root: Path) -> LintReport:
     if index_path.is_file():
         index_text = index_path.read_text(encoding="utf-8")
 
+    episodes_index_text = ""
+    episodes_index_path = brain_root / "episodes" / "INDEX.md"
+    if episodes_index_path.is_file():
+        episodes_index_text = episodes_index_path.read_text(encoding="utf-8")
+
+    # Log rotation check (> 500 entries).
+    log_path = brain_root / "log.md"
+    if log_path.is_file():
+        log_entries = len(_LOG_ENTRY_RE.findall(log_path.read_text(encoding="utf-8")))
+        if log_entries > MAX_LOG_ENTRIES_BEFORE_ROTATION:
+            issues.append(
+                LintIssue(
+                    kind="log_rotation_needed",
+                    path="log.md",
+                    detail=(
+                        f"log.md has {log_entries} entries (threshold: "
+                        f"{MAX_LOG_ENTRIES_BEFORE_ROTATION}). Rotate to log-YYYY.md."
+                    ),
+                )
+            )
+
+    allowed_topics = _load_topic_taxonomy(brain_root)
     pages = _collect_wiki_pages(brain_root)
+    inbound_links: dict[str, set[str]] = {p["rel_path"]: set() for p in pages}
+
     for page in pages:
-        abs_path = brain_root / page["rel_path"]
+        rel_path = page["rel_path"]
+        abs_path = brain_root / rel_path
+        is_episode = rel_path.startswith("episodes/")
         try:
             content = abs_path.read_text(encoding="utf-8")
         except OSError as exc:
-            issues.append(
-                LintIssue(kind="read_error", path=page["rel_path"], detail=str(exc))
-            )
+            issues.append(LintIssue(kind="read_error", path=rel_path, detail=str(exc)))
             continue
 
+        # 1. Frontmatter & topic taxonomy validation.
         fm = parse_frontmatter(content)
         if not fm:
             issues.append(
                 LintIssue(
                     kind="missing_frontmatter",
-                    path=page["rel_path"],
+                    path=rel_path,
                     detail="File is missing a YAML frontmatter block.",
                 )
             )
@@ -600,21 +744,49 @@ def cmd_lint(brain_root: Path) -> LintReport:
                     issues.append(
                         LintIssue(
                             kind="incomplete_frontmatter",
-                            path=page["rel_path"],
+                            path=rel_path,
                             detail=f"Missing required frontmatter field '{req_key}'.",
                         )
                     )
-            if page["rel_path"].startswith("episodes/"):
+            if is_episode:
                 for ep_key in ("source", "episode_date"):
                     if not fm.get(ep_key):
                         issues.append(
                             LintIssue(
                                 kind="incomplete_frontmatter",
-                                path=page["rel_path"],
+                                path=rel_path,
                                 detail=f"Episode card missing '{ep_key}' in frontmatter.",
                             )
                         )
+            for topic in _parse_yaml_inline_list(fm.get("topics", "")):
+                if topic not in allowed_topics:
+                    issues.append(
+                        LintIssue(
+                            kind="unknown_topic",
+                            path=rel_path,
+                            detail=(
+                                f"Topic '{topic}' is not in SCHEMA.md taxonomy. "
+                                "Use a canonical topic or add it to SCHEMA.md first."
+                            ),
+                        )
+                    )
 
+        # 2. Page length check for synthesis pages (> 200 lines).
+        if not is_episode:
+            line_count = len(content.splitlines())
+            if line_count > MAX_SYNTHESIS_PAGE_LINES:
+                issues.append(
+                    LintIssue(
+                        kind="page_too_long",
+                        path=rel_path,
+                        detail=(
+                            f"Synthesis page has {line_count} lines "
+                            f"(recommended max: {MAX_SYNTHESIS_PAGE_LINES}). Consider splitting."
+                        ),
+                    )
+                )
+
+        # 3. Broken relative links + inbound link graph collection.
         for match in _MD_LINK_RE.finditer(content):
             target = match.group(1)
             if target.startswith(("http://", "https://", "mailto:")):
@@ -624,19 +796,53 @@ def cmd_lint(brain_root: Path) -> LintReport:
                 issues.append(
                     LintIssue(
                         kind="broken_link",
-                        path=page["rel_path"],
+                        path=rel_path,
                         detail=f"Broken relative link target: '{target}'",
                     )
                 )
+            else:
+                try:
+                    target_rel = resolved_target.relative_to(brain_root).as_posix()
+                    if target_rel in inbound_links and target_rel != rel_path:
+                        inbound_links[target_rel].add(rel_path)
+                except ValueError:
+                    pass
 
-        if index_text and page["rel_path"] not in index_text:
-            issues.append(
-                LintIssue(
-                    kind="orphan_page",
-                    path=page["rel_path"],
-                    detail="Page is not referenced in index.md. Run `rebuild-index`.",
+        # 4. Index synchronization check (index.md for synthesis, episodes/INDEX.md for episodes).
+        if is_episode:
+            rel_from_episodes = rel_path.removeprefix("episodes/")
+            if episodes_index_text and rel_from_episodes not in episodes_index_text:
+                issues.append(
+                    LintIssue(
+                        kind="orphan_page",
+                        path=rel_path,
+                        detail="Episode card is not listed in episodes/INDEX.md. Run `rebuild-index`.",
+                    )
                 )
-            )
+        else:
+            if index_text and rel_path not in index_text:
+                issues.append(
+                    LintIssue(
+                        kind="orphan_page",
+                        path=rel_path,
+                        detail="Page is not referenced in index.md. Run `rebuild-index`.",
+                    )
+                )
+
+    # 5. Graph orphan check: synthesis concept/comparison pages with 0 inbound links
+    # (only flagged once at least 2 synthesis pages exist so fresh wikis stay quiet).
+    synthesis_pages = [p for p in pages if not p["rel_path"].startswith("episodes/")]
+    if len(synthesis_pages) >= 2:
+        for page in synthesis_pages:
+            rel_path = page["rel_path"]
+            if rel_path.startswith(("concepts/", "comparisons/")) and not inbound_links[rel_path]:
+                issues.append(
+                    LintIssue(
+                        kind="graph_orphan",
+                        path=rel_path,
+                        detail="No other Wiki page links to this page. Add cross-references from sources/ or related concepts/.",
+                    )
+                )
 
     missing_report = cmd_missing_episodes(brain_root, limit=20)
     missing_sample = [

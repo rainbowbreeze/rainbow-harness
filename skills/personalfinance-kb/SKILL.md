@@ -3,7 +3,7 @@ name: personalfinance-kb
 description: Use this skill when the user asks personal finance questions, wants to query, compare, or trace the chronological evolution of advice and opinions from personal finance podcasts indexed in the kb-finanza knowledge base (e.g., ETFs, BTPs, emergency funds, taxes, asset allocation, pension funds), or asks to set up the local kb-finanza MCP server.
 author: Rainbowbreeze
 license: MIT
-version: 1.1.0
+version: 1.1.1
 metadata:
   hermes:
     tags: [personalfinance, rainbowskills]

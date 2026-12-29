@@ -97,14 +97,29 @@ class TestWikiOps(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            # Create a concept page with a broken link to test lint detection
+            # Create a concept page with a broken link, unknown topic, and >200 lines
             concept_path = brain_root / "concepts" / "btp.md"
+            long_body = "\n".join(f"- Riga {i}" for i in range(210))
             concept_path.write_text(
                 "---\n"
                 "type: concept\n"
                 'title: "BTP"\n'
+                "topics: [btp, topic-inventato]\n"
                 'summary: "Analisi BTP."\n'
-                "---\n\nVedi [link rotto](../episodes/missing.md).\n",
+                "---\n\nVedi [link rotto](../episodes/missing.md).\n"
+                f"{long_body}\n",
+                encoding="utf-8",
+            )
+
+            # Create a source page so synthesis_pages >= 2 (triggers graph_orphan on btp.md)
+            source_path = brain_root / "sources" / "the-bull.md"
+            source_path.write_text(
+                "---\n"
+                "type: source\n"
+                "source: the-bull\n"
+                'title: "The Bull"\n'
+                'summary: "Profilo The Bull."\n'
+                "---\n\n# The Bull\n",
                 encoding="utf-8",
             )
 
@@ -114,13 +129,18 @@ class TestWikiOps(unittest.TestCase):
             self.assertEqual(miss_data2["missing_count"], 1)
             self.assertEqual(miss_data2["episodes"][0]["source"], "altro-podcast")
 
-            # 5. rebuild-index indexes both pages
+            # 5. rebuild-index generates both lean index.md and episodes/INDEX.md
             res_idx = _run_cli(brain_root, "rebuild-index")
             self.assertEqual(res_idx.returncode, 0, msg=res_idx.stderr)
             idx_data = json.loads(res_idx.stdout)
-            self.assertEqual(idx_data["total_pages"], 2)
+            self.assertEqual(idx_data["total_pages"], 3)
             self.assertEqual(idx_data["episodes"], 1)
             self.assertEqual(idx_data["concepts"], 1)
+            self.assertEqual(idx_data["sources"], 1)
+            self.assertTrue((brain_root / "episodes" / "INDEX.md").is_file())
+            root_index_text = (brain_root / "index.md").read_text(encoding="utf-8")
+            self.assertIn("episodes/INDEX.md", root_index_text)
+            self.assertIn("`the-bull`: 1 schede", root_index_text)
 
             # 6. append-log appends timestamped entry
             res_log = _run_cli(
@@ -137,13 +157,17 @@ class TestWikiOps(unittest.TestCase):
                 (brain_root / "log.md").read_text(encoding="utf-8"),
             )
 
-            # 7. lint catches the broken link AND the 1 missing episode card
+            # 7. lint catches broken_link, unknown_topic, page_too_long, graph_orphan, and 1 missing card
             res_lint = _run_cli(brain_root, "lint")
             self.assertEqual(res_lint.returncode, 0, msg=res_lint.stderr)
             lint_data = json.loads(res_lint.stdout)
             self.assertFalse(lint_data["ok"])
             self.assertEqual(lint_data["missing_episode_cards_count"], 1)
-            self.assertTrue(any(i["kind"] == "broken_link" for i in lint_data["issues"]))
+            issue_kinds = {i["kind"] for i in lint_data["issues"]}
+            self.assertIn("broken_link", issue_kinds)
+            self.assertIn("unknown_topic", issue_kinds)
+            self.assertIn("page_too_long", issue_kinds)
+            self.assertIn("graph_orphan", issue_kinds)
 
 
 if __name__ == "__main__":

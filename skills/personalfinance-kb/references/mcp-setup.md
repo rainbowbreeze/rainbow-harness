@@ -1,67 +1,88 @@
-# Guida installazione server MCP `kb-finanza` (da clone locale)
+# Local MCP Server Setup Guide (`kb-finanza`, from Local Clone)
 
-Usa questa guida quando i tool del server MCP `kb-finanza` (`search_documents`, `get_document_context`, `list_sources`, `list_episodes`) **non sono disponibili** nella sessione corrente.
+Use this guide when the `kb-finanza` MCP tools (`search_documents`, `get_document_context`, `list_sources`, `list_episodes`) are **not available** in the current session.
 
-**Regola di interazione**: NON incollare tutti i passi in un muro di testo se l'utente deve eseguirli manualmente. Proponi di procedere **un passo alla volta**, attendendo conferma prima di passare al successivo (salvo che l'utente chieda esplicitamente l'intera guida in una volta).
+**Interaction rule**: Do NOT dump all steps at once if the user has to run them manually. Propose proceeding **one step at a time**, waiting for confirmation before moving to the next step (unless the user explicitly asks for the full guide upfront). Communicate with the user in Italian.
 
 ---
 
-## Passo 1 — Verifica prerequisiti e percorso del clone locale
-Chiedi all'utente il percorso del suo clone locale di `rainbow-harness` (es. `/percorso/a/rainbow-harness`) e verifica che `uv` sia disponibile:
+## Step 1 — Verify Prerequisites and Local Clone Path
+Ask the user for the path to their local clone of `rainbow-harness` (e.g., `/path/to/rainbow-harness`) and verify that `uv` is available:
 
 ```bash
 which uv
 ls -la <CLONE_PATH>/mcp-servers/kb-embeddings
 ```
 
-Atteso: `uv` presente sul PATH e cartella `mcp-servers/kb-embeddings` visibile con `install.sh` e `pyproject.toml`.
+Expected: `uv` is available on `PATH` and `mcp-servers/kb-embeddings` contains `install.sh` and `pyproject.toml`.
 
 ---
 
-## Passo 2 — Installa `kb-embeddings` dentro `${HERMES_HOME}/mcp-servers/kb-embeddings`
-Fai eseguire lo script idempotente di installazione dal clone locale (usa la cache condivisa di Hermes in `${HERMES_HOME}/cache/fastembed` senza creare cartelle di cache esterne):
+## Step 2 — Install `kb-embeddings` into `${HERMES_HOME}/mcp-servers/kb-embeddings`
+Have the user run the idempotent installer script from the local clone (reuses Hermes's shared cache at `${HERMES_HOME}/cache/fastembed` without creating external cache directories):
 
 ```bash
 chmod +x <CLONE_PATH>/mcp-servers/kb-embeddings/install.sh
 <CLONE_PATH>/mcp-servers/kb-embeddings/install.sh
 ```
 
-Lo script crea (o aggiorna) il venv in `${HERMES_HOME}/mcp-servers/kb-embeddings/.venv` e stampa il blocco pronto per `config.yaml`.
+This creates (or upgrades) the virtual environment in `${HERMES_HOME}/mcp-servers/kb-embeddings/.venv` and prints a ready-to-paste `config.yaml` snippet.
 
 ---
 
-## Passo 3 — Prepara la directory BRAIN `${BRAIN_PERSONALFINANCEKB_PATH}` e `SCHEMA.md`
-Assicurati che esista la cartella radice della collection con le trascrizioni `.txt` organizzate per podcast:
+## Step 3 — Prepare `${BRAIN_PERSONALFINANCEKB_PATH}` and `SCHEMA.md`
+Verify that the BRAIN root directory exists with transcripts organized by podcast slug:
 
 ```text
 ${BRAIN_PERSONALFINANCEKB_PATH}/
 ├── SCHEMA.md
-├── finanza.db                    # creato dal primo ingest
 ├── raw/
-│   ├── the-bull/                 # file .txt originali immutabili (con pubblicità)
-│   └── <altro-podcast>/
+│   ├── the-bull/                 # immutable original .txt transcripts (with ads)
+│   └── <other-podcast>/
 └── transcripts/
-    ├── the-bull/                 # file .txt puliti (senza pubblicità) -> indicizzati nel RAG
-    └── <altro-podcast>/
+    ├── the-bull/                 # ad-cleaned .txt transcripts -> indexed into RAG
+    └── <other-podcast>/
 ```
 
-Crea (se non esiste già) `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md` documentando il modello di embedding scelto (`minishlab/potion-multilingual-128M`), la dimensione chunk e le fonti indicizzate.
+Create (if not already present) `${BRAIN_PERSONALFINANCEKB_PATH}/SCHEMA.md` documenting the selected embedding model (`minishlab/potion-multilingual-128M`), chunking settings, and indexed sources.
 
 ---
 
-## Passo 4 — Esegui il primo `ingest` delle trascrizioni
-Lancia l'indicizzazione (idempotente via SHA-256) per ciascun podcast presente sotto `${BRAIN_PERSONALFINANCEKB_PATH}/raw/`. Al primo avvio `fastembed` scaricherà il modello `minishlab/potion-multilingual-128M` dentro `${HERMES_HOME}/cache/fastembed`.
+## Step 4 — Register `kb-finanza` in `${HERMES_HOME}/config.yaml`
+Add the `kb-finanza` block under `mcp_servers:` in `${HERMES_HOME}/config.yaml`, using **fully expanded absolute paths** (do not leave unexpanded `${...}` variables in `command` or `args`):
+
+```yaml
+mcp_servers:
+  kb-finanza:
+    command: /absolute/path/to/hermes/mcp-servers/kb-embeddings/.venv/bin/kb-embeddings
+    args:
+      - serve
+      - --db
+      - ${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db
+      - --server-name
+      - kb-finanza
+    env:
+      FASTEMBED_CACHE_PATH: /absolute/path/to/hermes/cache/fastembed
+```
+
+*(Any SQLite filename/path can be chosen for `--db`; it is owned exclusively by the MCP server.)*
+
+---
+
+## Step 5 — Run Initial Ingestion (Optional CLI Bulk Load)
+For large initial backfills, the user can either use `personalfinance-ingest` (which cleans ads into `transcripts/` and calls `ingest_documents` via MCP) or run the CLI directly on cleaned transcripts:
 
 ```bash
+FASTEMBED_CACHE_PATH="${HERMES_HOME}/cache/fastembed" \
 "${HERMES_HOME}/mcp-servers/kb-embeddings/.venv/bin/kb-embeddings" ingest \
   --db "${BRAIN_PERSONALFINANCEKB_PATH}/finanza.db" \
-  --input "${BRAIN_PERSONALFINANCEKB_PATH}/raw/the-bull" \
+  --input "${BRAIN_PERSONALFINANCEKB_PATH}/transcripts/the-bull" \
   --base-dir "${BRAIN_PERSONALFINANCEKB_PATH}" \
   --source the-bull \
   --model minishlab/potion-multilingual-128M
 ```
 
-Verifica poi lo stato del database:
+Verify database coverage with:
 
 ```bash
 "${HERMES_HOME}/mcp-servers/kb-embeddings/.venv/bin/kb-embeddings" stats \
@@ -70,25 +91,6 @@ Verifica poi lo stato del database:
 
 ---
 
-## Passo 5 — Registra `kb-finanza` in `${HERMES_HOME}/config.yaml`
-Aggiungi il blocco `kb-finanza` sotto `mcp_servers:` in `${HERMES_HOME}/config.yaml`, usando **percorsi espansi assoluti** (es. `/home/utente/.hermes/...` al posto delle variabili se la tua configurazione YAML non espande env var):
-
-```yaml
-mcp_servers:
-  kb-finanza:
-    command: /percorso/assoluto/hermes/mcp-servers/kb-embeddings/.venv/bin/kb-embeddings
-    args:
-      - serve
-      - --db
-      - /percorso/assoluto/brain/personalfinance/finanza.db
-      - --server-name
-      - kb-finanza
-    env:
-      FASTEMBED_CACHE_PATH: /percorso/assoluto/hermes/cache/fastembed
-```
-
----
-
-## Passo 6 — Riavvia Hermes Agent e verifica
-1. Riavvia Hermes Agent (CLI / gateway Discord / Telegram) in modo che carichi il nuovo server MCP `kb-finanza`.
-2. Fai una domanda di prova (es. *"Quali podcast sono presenti nella knowledge base di finanza personale?"*) così l'agente può chiamare `list_sources()` e confermare che l'integrazione funziona.
+## Step 6 — Restart Hermes Agent and Verify
+1. Restart Hermes Agent (CLI / Discord / Telegram gateway) so it loads the new `kb-finanza` MCP server.
+2. Ask a test question (e.g., *"Quali podcast sono presenti nella knowledge base di finanza personale?"*) so the agent invokes `list_sources()` and confirms the integration works end-to-end.
