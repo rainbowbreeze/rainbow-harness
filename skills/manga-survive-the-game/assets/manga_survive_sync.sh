@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve the installed skill directory under HERMES_HOME dynamically
+HERMES_HOME_DIR="${HERMES_HOME:-${HOME}/.hermes}"
+exec "${HERMES_HOME_DIR}/skills/rainbowskills/manga-survive-the-game/scripts/cron_sync.sh"

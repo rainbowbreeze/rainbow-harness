@@ -86,6 +86,7 @@ When creating or modifying skills in this repository, they must adhere to the re
 Skills belonging to a shared domain should also include their domain identifier in `metadata.hermes.tags` and follow these domain rules:
 - **`GAS`**: Skills managing the Gruppo Acquisto Solidale (e.g., `gas-process-updates`, `gas-send-daily-updates`).
 - **`healthdossier`**: Skills sharing the multi-person family health dossier BRAIN using the `healthdossier-*` naming prefix (e.g., `healthdossier-ingest` dedicated strictly to ingestion and dossier maintenance, `healthdossier-status` for read-only patient status and queries, and future skills like `healthdossier-reminders` for proactive due-date checks).
+- **`manga`**: Skills managing manga and webtoon chapter discovery, syncing, and storage inside the shared manga BRAIN library (e.g., `manga-survive-the-game`).
 - **`personalfinance`**: Skills managing the personal finance knowledge base, LLM Wiki, and podcast Q&A domain (e.g., `personalfinance-kb` for read-only Q&A, `personalfinance-ingest` for RAG + LLM Wiki ingestion, backfill, and lint).
 - **`yellowfamily`**: Skills managing the Yellow Family domain (e.g., `yellowfamily-agenda-tomorrow`, `yellowfamily-inbox-triage`).
 
@@ -96,6 +97,8 @@ Skills within a specific group must tap into these registered environment variab
   - `${AGENTMAIL_API_KEY}`: API key for the GAS mailbox (used by the AgentMail MCP server).
 - **`healthdossier`**:
   - `${BRAIN_HEALTHRECORDS_PATH}`: Root of the multi-person family health dossier BRAIN (including shared schemas, family registry, report-type definitions, and per-person dossiers).
+- **`manga`**:
+  - `${BRAIN_MANGA_PATH}`: Root of the manga and webtoon BRAIN library (containing per-series folders, downloaded chapters, and state files).
 - **`personalfinance`**:
   - `${BRAIN_PERSONALFINANCEKB_PATH}`: Root of the personal finance BRAIN (SQLite RAG database `finanza.db`, immutable podcast transcripts under `raw/<podcast-slug>/`, `SCHEMA.md`, and future LLM Wiki).
 - **`yellowfamily`**:
