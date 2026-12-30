@@ -7,7 +7,7 @@ Because Hermes restricts `--script` paths to `${HERMES_HOME}/scripts/`, this ski
 ## 1. Install the Shim Script
 
 ```bash
-cp "${HERMES_HOME}/skills/rainbowskills/manga-survive-the-game/assets/manga_survive_sync.sh" \
+cp "${HERMES_HOME}/skills/rainbowskills/manga-survive-as-barbarian/assets/manga_survive_sync.sh" \
    "${HERMES_HOME}/scripts/manga_survive_sync.sh"
 chmod +x "${HERMES_HOME}/scripts/manga_survive_sync.sh"
 ```
@@ -25,7 +25,7 @@ Example: check twice a day (11:00 and 21:00 `Europe/Rome`), download new chapter
 ```bash
 hermes cron create "0 11,21 * * *" \
   "Sync Surviving The Game as a Barbarian chapters" \
-  --name "manga-survive-the-game-sync" \
+  --name "manga-survive-as-barbarian-sync" \
   --no-agent \
   --script "manga_survive_sync.sh" \
   --timezone "Europe/Rome" \

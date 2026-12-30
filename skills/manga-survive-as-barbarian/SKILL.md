@@ -1,5 +1,5 @@
 ---
-name: manga-survive-the-game
+name: manga-survive-as-barbarian
 description: >-
   Check for newly released chapters of Surviving The Game as a Barbarian
   and download them. Use when checking for new chapter releases, syncing
@@ -18,7 +18,7 @@ required_environment_variables:
     required_for: full functionality
 ---
 
-# Manga Sync — Surviving The Game as a Barbarian (`manga-survive-the-game`)
+# Manga Sync — Surviving The Game as a Barbarian (`manga-survive-as-barbarian`)
 
 Checks ToonGod for newly released chapters of *Surviving The Game as a Barbarian* and downloads them into `${BRAIN_MANGA_PATH}/survive-as-barbarian/`, tracking the last downloaded chapter in `state.json` so subsequent runs only fetch new releases.
 
