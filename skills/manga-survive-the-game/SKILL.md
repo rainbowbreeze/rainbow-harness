@@ -1,11 +1,10 @@
 ---
 name: manga-survive-the-game
 description: >-
-  Check ToonGod for newly released chapters of Surviving The Game as a Barbarian
-  and download them into the BRAIN manga library with state tracking. Use when
-  checking for new chapter releases, syncing or downloading missing chapters, or
-  re-downloading a specific chapter.
-version: 1.0.0
+  Check for newly released chapters of Surviving The Game as a Barbarian
+  and download them. Use when checking for new chapter releases, syncing
+  or downloading missing chapters, or re-downloading a specific chapter.
+version: 1.1.0
 author: Rainbowbreeze
 license: MIT
 metadata:
