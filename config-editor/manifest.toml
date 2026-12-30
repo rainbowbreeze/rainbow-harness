@@ -161,6 +161,8 @@ commands = [
   # Install necessary packages for STT and TTS
   "pm install --extra stt-whisper",
   "pm install --extra piper",
+  # Remove the cronjob decorator
+  "config set cron.wrap_response false",
   # Configure Google Workspace for GMail MCP server
   "config set mcp_servers.google-gmail '{\"url\":\"https://gmailmcp.googleapis.com/mcp/v1\",\"auth\":\"oauth\",\"oauth\":{\"client_id\":\"${GOOGLE_MCP_CLIENT_ID}\",\"client_secret\":\"${GOOGLE_MCP_CLIENT_SECRET}\"}}'",
 ]
@@ -244,6 +246,8 @@ commands = [
   "config set terminal.cwd /opt/data/profiles/librarian",
   "config set model.default google/gemini-helium",
   "config set model.provider vertex",
+  # Remove the cronjob decorator
+  "config set cron.wrap_response false",
 ]
 
 [targets."school"]
