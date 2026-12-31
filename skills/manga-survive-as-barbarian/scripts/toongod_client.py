@@ -22,15 +22,24 @@ from typing import Final, Protocol, TypedDict, cast
 
 def _resolve_hermes_root() -> Path | None:
     """Locate the Hermes source root dynamically from the active Python or `hermes` on PATH."""
-    # Check ancestors of the current Python interpreter (e.g. <hermes-root>/.venv/bin/python)
-    for parent in Path(sys.executable).resolve().parents:
-        if (parent / "tools" / "web_tools.py").is_file():
-            return parent
-
-    # Fallback: check ancestors of the `hermes` executable on PATH (following symlinks)
+    # Collect both unresolved and resolved anchors because venv python binaries are often symlinks
+    anchors: list[Path] = [
+        Path(sys.executable),
+        Path(sys.executable).resolve(),
+        Path(sys.prefix),
+    ]
     hermes_bin = shutil.which("hermes")
     if hermes_bin:
-        for parent in Path(hermes_bin).resolve().parents:
+        hermes_path = Path(hermes_bin)
+        anchors.append(hermes_path)
+        anchors.append(hermes_path.resolve())
+
+    seen: set[Path] = set()
+    for anchor in anchors:
+        for parent in (anchor, *anchor.parents):
+            if parent in seen:
+                continue
+            seen.add(parent)
             if (parent / "tools" / "web_tools.py").is_file():
                 return parent
     return None
