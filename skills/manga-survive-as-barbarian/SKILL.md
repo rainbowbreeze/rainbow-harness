@@ -4,7 +4,7 @@ description: >-
   Check for newly released chapters of Surviving The Game as a Barbarian
   and download them. Use when checking for new chapter releases, syncing
   or downloading missing chapters, or re-downloading a specific chapter.
-version: 1.1.0
+version: 1.2.0
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -54,7 +54,7 @@ Invoke this skill whenever the user asks to:
      ```
    - **Zero-token cron mode (`--no-agent`):**
      ```bash
-     <path-to-skill>/scripts/cron_sync.sh
+     bash <path-to-skill>/scripts/cron_sync.sh
      ```
 4. **Evaluate Exit Status and Format Output:**
    - Inspect both the exit code, `stdout` JSON summary, and any `stderr` messages.
@@ -87,7 +87,7 @@ Omit conversational filler. Always wrap any external URL in angle brackets (`<ht
 
 ## Error Handling & Fallbacks
 - **Missing `${BRAIN_MANGA_PATH}`:** Do not assume a default path. Report the `stderr` message clearly and ask the user to set `${BRAIN_MANGA_PATH}`.
-- **Missing Hermes `tools.web_tools`:** If `sync_chapters.py` exits non-zero reporting that `tools.web_tools` could not be imported, re-run using the Python interpreter located alongside `hermes` in `PATH` (or invoke `<path-to-skill>/scripts/cron_sync.sh`, which resolves it automatically). If still unavailable, halt and report the exact `stderr` error.
+- **Missing Hermes `tools.web_tools`:** If `sync_chapters.py` exits non-zero reporting that `tools.web_tools` could not be imported, re-run using the Python interpreter located alongside `hermes` in `PATH` (or invoke `bash <path-to-skill>/scripts/cron_sync.sh`, which resolves it automatically). If still unavailable, halt and report the exact `stderr` error.
 - **ToonGod 404, Cloudflare block, or changed URL/CDN pattern:** If `fetch_available_chapters` or `fetch_chapter_image_urls` fails repeatedly (HTTP 404, empty chapter list, or zero matching images on `i.tngcdn.com`), check `<https://www.toongod.org/>` to verify whether the series URL or image CDN changed, do not mark chapters as downloaded, and notify the user with the exact error.
 - **Partial download or corrupted `state.json`:** Report the failed chapters or `state.json` error verbatim from `stderr` and suggest re-downloading affected chapters via `--chapter <N> --force`.
 
