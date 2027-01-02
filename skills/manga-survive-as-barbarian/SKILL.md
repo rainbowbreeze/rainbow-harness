@@ -4,7 +4,7 @@ description: >-
   Check for newly released chapters of Surviving The Game as a Barbarian
   and download them. Use when checking for new chapter releases, syncing
   or downloading missing chapters, or re-downloading a specific chapter.
-version: 1.3.0
+version: 1.4.0
 author: Rainbowbreeze
 license: MIT
 metadata:
@@ -15,6 +15,10 @@ required_environment_variables:
   - name: BRAIN_MANGA_PATH
     prompt: Where should downloaded manga and webtoon chapters be stored?
     help: Root directory for the manga BRAIN library (e.g., ~/BRAIN/manga)
+    required_for: full functionality
+  - name: CAMOFOX_URL
+    prompt: What is the URL of the Camofox browser server?
+    help: Self-hosted Camofox REST endpoint (e.g., http://camofox-browser:9377)
     required_for: full functionality
 ---
 
@@ -32,7 +36,7 @@ Invoke this skill whenever the user asks to:
 ## Step-by-Step Procedure
 
 1. **Verify Environment Configuration:**
-   - Confirm that `${BRAIN_MANGA_PATH}` is set and non-empty. If missing, stop immediately and ask the user to configure `${BRAIN_MANGA_PATH}` before proceeding.
+   - Confirm that `${BRAIN_MANGA_PATH}` and `${CAMOFOX_URL}` are set and non-empty. If either is missing, stop immediately and ask the user to configure it before proceeding.
 2. **Resolve the Bundled Script Path:**
    - Dynamically resolve `<path-to-skill>/scripts/sync_chapters.py` (or `<path-to-skill>/scripts/cron_sync.sh`) relative to this installed skill directory. Never hardcode host-specific installation paths.
 3. **Select and Execute the Right Mode:**
@@ -86,15 +90,15 @@ Omit conversational filler. Always wrap any external URL in angle brackets (`<ht
 ```
 
 ## Error Handling & Fallbacks
-- **Missing `${BRAIN_MANGA_PATH}`:** Do not assume a default path. Report the `stderr` message clearly and ask the user to set `${BRAIN_MANGA_PATH}`.
-- **Missing Hermes `tools.web_tools`:** If `sync_chapters.py` exits non-zero reporting that `tools.web_tools` could not be imported, re-run using Hermes's virtualenv Python (`<hermes-bin-dir>/python` or `<hermes-bin-dir>/../.venv/bin/python`, resolved automatically by `bash <path-to-skill>/scripts/cron_sync.sh`). If still unavailable, halt and report the exact `stderr` error.
+- **Missing `${BRAIN_MANGA_PATH}` or `${CAMOFOX_URL}`:** Do not assume default paths or endpoints. Report the `stderr` message clearly and ask the user to set the missing environment variable.
+- **Camofox unreachable or Cloudflare challenge timeout:** If `toongod_client.py` cannot reach `${CAMOFOX_URL}` or the Cloudflare JS challenge does not clear within 30s, verify that the Camofox container is running and reachable, then retry.
 - **ToonGod 404, Cloudflare block, or changed URL/CDN pattern:** If `fetch_available_chapters` or `fetch_chapter_image_urls` fails repeatedly (HTTP 404, empty chapter list, or zero matching images on `i.tngcdn.com`), check `<https://www.toongod.org/>` to verify whether the series URL or image CDN changed, do not mark chapters as downloaded, and notify the user with the exact error.
 - **Partial download or corrupted `state.json`:** Report the failed chapters or `state.json` error verbatim from `stderr` and suggest re-downloading affected chapters via `--chapter <N> --force`.
 
 ## Architecture
-- `scripts/toongod_client.py`: Decoupled network/scraping client. Uses Hermes's `web_extract_tool` to bypass Cloudflare on HTML pages, parses chapter index and CDN image URLs, and downloads images with magic-byte validation (JPEG/PNG/WebP/GIF).
-- `scripts/sync_chapters.py`: CLI orchestrator. Reads/updates `${BRAIN_MANGA_PATH}/survive-as-barbarian/state.json`, compares against the online chapter list, downloads missing chapters in sequential order, and enforces a configurable delay between chapters.
-- `scripts/cron_sync.sh`: Thin wrapper for `--no-agent` cron runs that resolves `${HERMES_HOME}` and the Hermes Python binary dynamically.
+- `scripts/toongod_client.py`: Decoupled network/scraping client (Python stdlib only). Opens an ephemeral Camofox REST session (`${CAMOFOX_URL}`) to bypass Cloudflare on HTML pages while reusing `cf_clearance` cookies across chapters, extracts chapter links and CDN image URLs directly from the DOM, downloads images with magic-byte validation (JPEG/PNG/WebP/GIF), and tears down the Camofox session on exit.
+- `scripts/sync_chapters.py`: CLI orchestrator. Reads/updates `${BRAIN_MANGA_PATH}/survive-as-barbarian/state.json`, compares against the online chapter list, downloads missing chapters in sequential order, enforces a configurable delay between chapters, and closes the Camofox session in `finally`.
+- `scripts/cron_sync.sh`: Thin wrapper for `--no-agent` cron runs that resolves `${HERMES_HOME}` and the Python binary dynamically.
 
 ## Storage & Conventions
 Follows `${BRAIN_MANGA_PATH}/AGENTS.md` (when present):
@@ -107,6 +111,6 @@ Follows `${BRAIN_MANGA_PATH}/AGENTS.md` (when present):
 This skill is designed to run on a zero-token `--no-agent` Hermes cron job (silent when up to date, notifies only on newly downloaded chapters or errors). Because Hermes requires `--script` files to live in `${HERMES_HOME}/scripts/`, a deployable shim template is bundled in `assets/manga_survive_sync.sh`. See `references/cron-setup.md` for installation and verified `hermes cron create` CLI commands.
 
 ## Pitfalls
-- **Cloudflare on HTML:** Direct `curl`/`urllib` requests to `toongod.org` HTML pages get blocked; always extract pages via `web_extract_tool` (handled automatically by `toongod_client.py`).
+- **Cloudflare on HTML:** Direct `curl`/`urllib` requests to `toongod.org` HTML pages get blocked; `toongod_client.py` uses a local Camofox browser session (`${CAMOFOX_URL}`) and waits for the JS challenge to clear before reading the DOM.
 - **CDN headers:** `i.tngcdn.com` requires `Referer: https://www.toongod.org/` and a standard browser `User-Agent`.
 - **Small valid WebP panels:** Transition/spacer WebP panels can be under 1 KB (e.g., 996 bytes). Validate images via magic bytes (`RIFF....WEBP`, `\xff\xd8\xff`, PNG header), never an arbitrary minimum byte threshold.

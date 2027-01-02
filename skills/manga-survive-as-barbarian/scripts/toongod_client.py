@@ -1,53 +1,25 @@
 """Decoupled ToonGod client for Surviving The Game as a Barbarian.
 
-Uses Hermes's web_extract_tool for Cloudflare-protected HTML pages and direct
-HTTP (urllib) with Referer/User-Agent headers for CDN image downloads.
+Uses a self-hosted Camofox REST server (${CAMOFOX_URL}) to bypass Cloudflare on
+HTML pages and direct HTTP (urllib) with Referer/User-Agent headers for CDN
+image downloads. Uses only the Python standard library.
 """
 from __future__ import annotations
 
 import asyncio
-import importlib
+import atexit
 import json
 import os
 import re
-import shutil
-import sys
 import time
+import urllib.error
 import urllib.request
-from collections.abc import Awaitable, Sequence
+import uuid
+from collections.abc import Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from http.client import HTTPResponse
 from pathlib import Path
-from typing import Final, Protocol, TypedDict, cast
-
-def _resolve_hermes_root() -> Path | None:
-    """Locate the Hermes source root dynamically from the active Python or `hermes` on PATH."""
-    # Collect both unresolved and resolved anchors because venv python binaries are often symlinks
-    anchors: list[Path] = [
-        Path(sys.executable),
-        Path(sys.executable).resolve(),
-        Path(sys.prefix),
-    ]
-    hermes_bin = shutil.which("hermes")
-    if hermes_bin:
-        hermes_path = Path(hermes_bin)
-        anchors.append(hermes_path)
-        anchors.append(hermes_path.resolve())
-
-    seen: set[Path] = set()
-    for anchor in anchors:
-        for parent in (anchor, *anchor.parents):
-            if parent in seen:
-                continue
-            seen.add(parent)
-            if (parent / "tools" / "web_tools.py").is_file():
-                return parent
-    return None
-
-
-_HERMES_ROOT: Final[Path | None] = _resolve_hermes_root()
-if _HERMES_ROOT is not None and str(_HERMES_ROOT) not in sys.path:
-    sys.path.insert(0, str(_HERMES_ROOT))
+from typing import Final, TypedDict, cast
 
 # Series and CDN constants
 SERIES_URL: Final[str] = "https://www.toongod.org/webtoon/surviving-the-game-as-a-barbarian/"
@@ -67,12 +39,16 @@ USER_AGENT: Final[str] = (
     "Chrome/120.0.0.0 Safari/537.36"
 )
 
-
-class WebExtractFn(Protocol):
-    """Protocol matching Hermes's async web_extract_tool callable."""
-
-    def __call__(self, urls: list[str]) -> Awaitable[str]:
-        ...
+# Camofox timing and Cloudflare challenge detection constants
+_CAMOFOX_HTTP_TIMEOUT_S: Final[float] = 45.0
+_CF_WAIT_TIMEOUT_S: Final[float] = 30.0
+_CF_POLL_INTERVAL_S: Final[float] = 1.5
+_CF_TITLE_MARKERS: Final[tuple[str, ...]] = ("just a moment", "attention required")
+_CF_BODY_MARKERS: Final[tuple[str, ...]] = (
+    "performing security verification",
+    "checking your browser",
+    "verify you are human",
+)
 
 
 class ChapterInfo(TypedDict):
@@ -95,23 +71,185 @@ class DownloadResult(TypedDict):
     errors: list[str]
 
 
-def _load_web_extract_tool() -> WebExtractFn:
-    """Dynamically import Hermes's web_extract_tool with clear error reporting."""
-    try:
-        module = importlib.import_module("tools.web_tools")
-    except ModuleNotFoundError as exc:
+def _get_camofox_url() -> str:
+    """Resolve the Camofox server base URL from the declared ${CAMOFOX_URL} env var."""
+    # Read strictly from process environment (injected by Hermes or the cron gateway)
+    url = os.environ.get("CAMOFOX_URL", "").strip().rstrip("/")
+    if not url:
         raise RuntimeError(
-            "Unable to import Hermes 'tools.web_tools'. "
-            "Ensure this script runs inside the Hermes Python environment."
-        ) from exc
-
-    tool_obj: object = getattr(module, "web_extract_tool", None)
-    if not callable(tool_obj):
-        raise RuntimeError(
-            "Hermes module 'tools.web_tools' does not expose a callable 'web_extract_tool'."
+            "Missing required environment variable CAMOFOX_URL. "
+            "Set CAMOFOX_URL to your Camofox server endpoint (e.g. http://camofox-browser:9377)."
         )
-    # Runtime callable check succeeded; narrow to the expected async protocol
-    return cast(WebExtractFn, tool_obj)
+    return url
+
+
+def _camofox_headers() -> dict[str, str]:
+    """Build standard JSON headers for self-hosted Camofox REST calls."""
+    return {"Content-Type": "application/json", "Accept": "application/json"}
+
+
+class _CamofoxSession:
+    """Reusable ephemeral Camofox tab session that preserves Cloudflare clearance cookies."""
+
+    def __init__(self) -> None:
+        # Ephemeral user ID isolates cookies to this run and is deleted on close()
+        self.user_id: str = f"manga_barbarian_{uuid.uuid4().hex[:10]}"
+        self.session_key: str = "toongod_sync"
+        self.tab_id: str | None = None
+        self._opened: bool = False
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        payload: dict[str, object] | None = None,
+        timeout: float = _CAMOFOX_HTTP_TIMEOUT_S,
+    ) -> dict[str, object]:
+        """Send a JSON REST request to Camofox and decode the JSON object response."""
+        base_url = _get_camofox_url()
+        body = json.dumps(payload).encode("utf-8") if payload is not None else None
+        req = urllib.request.Request(
+            f"{base_url}{path}",
+            data=body,
+            headers=_camofox_headers(),
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as raw_resp:
+                if not isinstance(raw_resp, HTTPResponse):
+                    raise RuntimeError("Unexpected non-HTTP response from Camofox")
+                raw_text = raw_resp.read().decode("utf-8", errors="replace").strip()
+        except urllib.error.HTTPError:
+            # Propagate HTTP errors unchanged so callers can inspect status codes (e.g. 404/410)
+            raise
+        except urllib.error.URLError as exc:
+            raise RuntimeError(
+                f"Unable to reach Camofox at <{base_url}{path}>: {exc.reason}"
+            ) from exc
+
+        if not raw_text:
+            return {}
+        try:
+            parsed: object = json.loads(raw_text)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                f"Invalid JSON response from Camofox {method} {path}: {exc}"
+            ) from exc
+        if not isinstance(parsed, dict):
+            raise RuntimeError(f"Unexpected non-object JSON response from Camofox {path}")
+        parsed_dict = cast(dict[object, object], parsed)
+        return {str(k): v for k, v in parsed_dict.items()}
+
+    def navigate(self, url: str) -> None:
+        """Open a tab on first navigation or reuse the existing tab to preserve cookies."""
+        if self.tab_id is not None:
+            try:
+                self._request(
+                    "POST",
+                    f"/tabs/{self.tab_id}/navigate",
+                    {"url": url, "userId": self.user_id},
+                )
+                return
+            except urllib.error.HTTPError as exc:
+                if exc.code not in (404, 410):
+                    raise
+                # Tab was reaped server-side; fall through and recreate
+                self.tab_id = None
+
+        data = self._request(
+            "POST",
+            "/tabs",
+            {"userId": self.user_id, "listItemId": self.session_key, "url": url},
+        )
+        tab_id_obj = data.get("tabId")
+        if not isinstance(tab_id_obj, str) or not tab_id_obj:
+            raise RuntimeError(f"Camofox POST /tabs did not return a valid tabId: {data!r}")
+        self.tab_id = tab_id_obj
+        self._opened = True
+
+    def evaluate(self, expression: str) -> object:
+        """Evaluate a JavaScript expression in the active tab and return its decoded result."""
+        if not self.tab_id:
+            raise RuntimeError("Cannot evaluate JavaScript before opening a Camofox tab")
+        data = self._request(
+            "POST",
+            f"/tabs/{self.tab_id}/evaluate",
+            {"expression": expression, "userId": self.user_id},
+        )
+        return data.get("result")
+
+    def wait_for_cloudflare(self, timeout_s: float = _CF_WAIT_TIMEOUT_S) -> None:
+        """Poll the active tab until any Cloudflare JS challenge finishes resolving."""
+        deadline = time.monotonic() + timeout_s
+        probe_js = (
+            "JSON.stringify({"
+            "title: (document.title || '').toLowerCase(),"
+            "body: ((document.body && document.body.innerText) || '').slice(0, 400).toLowerCase(),"
+            "ready: document.readyState || ''"
+            "})"
+        )
+        while True:
+            raw = self.evaluate(probe_js)
+            title = ""
+            body = ""
+            if isinstance(raw, str) and raw.startswith("{"):
+                try:
+                    info_obj: object = json.loads(raw)
+                    if isinstance(info_obj, dict):
+                        info = cast(dict[object, object], info_obj)
+                        title = str(info.get("title") or "")
+                        body = str(info.get("body") or "")
+                except json.JSONDecodeError:
+                    pass
+            elif isinstance(raw, dict):
+                info = cast(dict[object, object], raw)
+                title = str(info.get("title") or "")
+                body = str(info.get("body") or "")
+
+            in_challenge = any(m in title for m in _CF_TITLE_MARKERS) or any(
+                m in body for m in _CF_BODY_MARKERS
+            )
+            if not in_challenge and (title or body):
+                return
+            if time.monotonic() >= deadline:
+                raise RuntimeError(
+                    f"Cloudflare challenge did not resolve within {int(timeout_s)}s (title={title!r})"
+                )
+            time.sleep(_CF_POLL_INTERVAL_S)
+
+    def close(self) -> None:
+        """Delete the ephemeral Camofox session on the server (best-effort)."""
+        if not self._opened:
+            return
+        try:
+            self._request("DELETE", f"/sessions/{self.user_id}", timeout=10.0)
+        except Exception:
+            pass
+        finally:
+            self.tab_id = None
+            self._opened = False
+
+
+_SESSION: _CamofoxSession | None = None
+
+
+def _get_session() -> _CamofoxSession:
+    """Return the process-wide reusable Camofox session, creating it lazily."""
+    global _SESSION
+    if _SESSION is None:
+        _SESSION = _CamofoxSession()
+    return _SESSION
+
+
+def close_camofox_session() -> None:
+    """Close and release the reusable Camofox session if one was opened."""
+    global _SESSION
+    if _SESSION is not None:
+        _SESSION.close()
+        _SESSION = None
+
+
+atexit.register(close_camofox_session)
 
 
 def parse_chapter_sort_key(label: str) -> tuple[int, int]:
@@ -153,59 +291,58 @@ def is_valid_image(data: bytes) -> bool:
     return False
 
 
-async def _extract_markdown(url: str, retries: int = 3) -> str:
-    """Fetch page content via Hermes web_extract_tool with retry and full-file readback."""
-    extractor = _load_web_extract_tool()
-    last_err = "unknown error"
+def _decode_str_list(raw: object) -> list[str]:
+    """Decode a Camofox /evaluate result into a flat list of stripped strings."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            return [raw.strip()] if raw.strip() else []
+    if isinstance(raw, list):
+        raw_list = cast(list[object], raw)
+        return [str(item).strip() for item in raw_list if isinstance(item, str) and item.strip()]
+    return []
 
+
+def _fetch_dom_list_sync(url: str, js_expression: str, retries: int = 3) -> list[str]:
+    """Navigate Camofox to url, wait for Cloudflare clearance, and extract a JS string list."""
+    last_err = "unknown error"
     for attempt in range(retries):
         try:
-            raw: str = await extractor([url])
-            payload: object = json.loads(raw)
-            if not isinstance(payload, dict):
-                last_err = "unexpected non-object JSON payload"
-            else:
-                payload_dict = cast(dict[object, object], payload)
-                results_obj: object = payload_dict.get("results")
-                if not isinstance(results_obj, list) or not results_obj:
-                    last_err = "empty results"
-                else:
-                    results_list = cast(list[object], results_obj)
-                    first_obj: object = results_list[0]
-                    if not isinstance(first_obj, dict):
-                        last_err = "malformed result entry"
-                    else:
-                        first_dict = cast(dict[object, object], first_obj)
-                        err_val: object = first_dict.get("error")
-                        if err_val:
-                            last_err = str(err_val)
-                        else:
-                            content_obj: object = first_dict.get("content", "")
-                            content = content_obj if isinstance(content_obj, str) else ""
-                            # If web_extract truncated and stored full text on disk, read the full file
-                            saved_match = re.search(r"Full text saved to:\s*(\S+)", content)
-                            if saved_match:
-                                saved_path = Path(saved_match.group(1))
-                                if saved_path.is_file():
-                                    content = saved_path.read_text(encoding="utf-8", errors="replace")
-                            if content.strip():
-                                return content
-                            last_err = "blank extracted content"
+            session = _get_session()
+            session.navigate(url)
+            session.wait_for_cloudflare()
+            values = _decode_str_list(session.evaluate(js_expression))
+            if values:
+                return values
+            last_err = "empty DOM extraction result"
         except Exception as exc:
             last_err = str(exc)
+            # Reset the session on failure so the next retry starts with a fresh tab
+            close_camofox_session()
 
         if attempt < retries - 1:
-            await asyncio.sleep(5 * (attempt + 1))
+            time.sleep(3 * (attempt + 1))
 
-    raise RuntimeError(f"Failed to extract <{url}>: {last_err}")
+    raise RuntimeError(f"Failed to extract <{url}> via Camofox: {last_err}")
 
 
 async def fetch_available_chapters(series_url: str = SERIES_URL) -> list[ChapterInfo]:
     """Return all chapters listed on the series page, sorted ascending."""
-    content = await _extract_markdown(series_url)
+    js_expr = (
+        "JSON.stringify("
+        "[...document.querySelectorAll('a[href*=\"/chapter-\"]')]"
+        ".map(a => (a.href || '').trim())"
+        ".filter(Boolean)"
+        ")"
+    )
+    hrefs = await asyncio.to_thread(_fetch_dom_list_sync, series_url, js_expr)
     seen: dict[str, ChapterInfo] = {}
 
-    for match in CHAPTER_LINK_RE.finditer(content):
+    for href in hrefs:
+        match = CHAPTER_LINK_RE.search(href)
+        if not match:
+            continue
         slug = match.group(1).lower()
         label = match.group(2)
         if label not in seen:
@@ -226,11 +363,21 @@ async def fetch_available_chapters(series_url: str = SERIES_URL) -> list[Chapter
 
 async def fetch_chapter_image_urls(chapter_url: str) -> list[str]:
     """Return deduplicated CDN image URLs for a chapter in exact reading order."""
-    content = await _extract_markdown(chapter_url)
+    js_expr = (
+        "JSON.stringify("
+        "[...document.querySelectorAll('img')]"
+        ".map(i => (i.getAttribute('data-src') || i.getAttribute('src') || '').trim())"
+        ".filter(Boolean)"
+        ")"
+    )
+    candidates = await asyncio.to_thread(_fetch_dom_list_sync, chapter_url, js_expr)
     seen: set[str] = set()
     urls: list[str] = []
 
-    for match in CDN_IMAGE_RE.finditer(content):
+    for candidate in candidates:
+        match = CDN_IMAGE_RE.search(candidate)
+        if not match:
+            continue
         img_url = match.group(0)
         if img_url not in seen:
             seen.add(img_url)

@@ -21,6 +21,7 @@ from toongod_client import (  # noqa: E402
     ChapterInfo,
     DownloadResult,
     chapter_folder_name,
+    close_camofox_session,
     download_chapter_images,
     fetch_available_chapters,
     fetch_chapter_image_urls,
@@ -445,7 +446,10 @@ def parse_args(argv: Sequence[str] | None = None) -> SyncArgs:
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point."""
     args = parse_args(argv)
-    return asyncio.run(run(args))
+    try:
+        return asyncio.run(run(args))
+    finally:
+        close_camofox_session()
 
 
 if __name__ == "__main__":
