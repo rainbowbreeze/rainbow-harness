@@ -1,6 +1,6 @@
 """Decoupled ToonGod client for Surviving The Game as a Barbarian.
 
-Uses a self-hosted Camofox REST server (${CAMOFOX_URL}) to bypass Cloudflare on
+Uses a self-hosted Camofox REST server (${CRON_CAMOFOX_URL}) to bypass Cloudflare on
 HTML pages and direct HTTP (urllib) with Referer/User-Agent headers for CDN
 image downloads. Uses only the Python standard library.
 """
@@ -72,13 +72,13 @@ class DownloadResult(TypedDict):
 
 
 def _get_camofox_url() -> str:
-    """Resolve the Camofox server base URL from the declared ${CAMOFOX_URL} env var."""
+    """Resolve the Camofox server base URL from the declared ${CRON_CAMOFOX_URL} env var."""
     # Read strictly from process environment (injected by Hermes or the cron gateway)
-    url = os.environ.get("CAMOFOX_URL", "").strip().rstrip("/")
+    url = os.environ.get("CRON_CAMOFOX_URL", "").strip().rstrip("/")
     if not url:
         raise RuntimeError(
-            "Missing required environment variable CAMOFOX_URL. "
-            "Set CAMOFOX_URL to your Camofox server endpoint (e.g. http://camofox-browser:9377)."
+            "Missing required environment variable CRON_CAMOFOX_URL. "
+            "Set CRON_CAMOFOX_URL to your Camofox server endpoint (e.g. http://camofox-browser:9377)."
         )
     return url
 
